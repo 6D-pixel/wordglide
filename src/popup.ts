@@ -8,11 +8,18 @@ update({ status: 'idle', settings: defaults, index: 0, start: 0, end: 0, count: 
 async function activate() {
   const result = await chrome.runtime.sendMessage({ type: 'activate' });
   if (!result.ok) throw new Error(result.error);
+  if (result.reader) {
+    // The tab is turning into the PDF reader; its controls appear there.
+    error.textContent = 'Opening this PDF in the WordGlide reader…';
+    window.close();
+    return false;
+  }
   tabId = result.tabId;
+  return true;
 }
 async function send(command: Command) {
   try {
-    if (!tabId) await activate();
+    if (!tabId && !await activate()) return;
     const reply: Reply = await chrome.tabs.sendMessage(tabId!, { channel: 'wordglide', command });
     if (!reply.ok) throw new Error(reply.error);
     error.textContent = ''; update(reply.snapshot);

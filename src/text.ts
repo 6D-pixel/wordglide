@@ -16,6 +16,9 @@ export function readable(node: Element, root: Element): boolean {
 }
 
 export function detectRoot(): HTMLElement | null {
+  // WordGlide's own PDF reader lays each PDF's text out in this layer.
+  const pdf = document.getElementById('wordglide-pdf-text');
+  if (pdf) return pdf;
   if (location.hostname === 'github.com') {
     const readme = document.querySelector<HTMLElement>('#readme .markdown-body, [aria-label="README"] .markdown-body, article.markdown-body');
     if (readme) return readme;

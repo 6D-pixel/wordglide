@@ -1,6 +1,6 @@
 # WordGlide
 
-A word-by-word reading guide for articles and GitHub READMEs. The page stays in its original layout while a visual cursor, highlight, or outline moves through the passage at your chosen pace.
+A word-by-word reading guide for articles, GitHub READMEs and PDFs. The page stays in its original layout while a visual cursor, highlight, or outline moves through the passage at your chosen pace.
 
 ## Install in Chrome or Brave
 
@@ -10,7 +10,7 @@ The ready-to-load extension is in `dist/` after building.
 2. Enable **Developer mode**.
 3. Click **Load unpacked**, then select this project's **dist** folder.
 4. Pin WordGlide using the browser's Extensions menu.
-5. Open an article or a GitHub README, then click the extension icon.
+5. Open an article, a GitHub README or a PDF, then click the extension icon.
 
 After rebuilding, click **Reload** on the extension card. Reload an already-open article if its old controls are still present; reactivating the extension also removes the old overlay.
 
@@ -25,11 +25,11 @@ On first opening (or via **?**), choose **Use this page** for a top-centered on-
 - **Choose a different reading area** highlights the prose container under your mouse; click to choose it, then select your first word.
 - Choose **Cursor**, **Highlight**, or **Outline**. This is a visual guide; your real mouse remains available.
 - In Cursor mode, choose a **Hand** (default), **Dot**, or **Arrow**. Dot size is **1–30 px** (actual visible diameter); hand/arrow size is **12–40 px**. **Stroke** adjusts the hand/arrow or word outline.
-- **Hand, Dot, and Arrow** glide continuously across each word and the gap to the next. The dot adds a short fading trail. Cursor tips stay close to the text at every size. Highlight and outline ease into each word/group. Line returns reposition directly without a diagonal trail. System reduced-motion preferences disable travel and trails.
+- **Hand, Dot, and Arrow** glide continuously across each word and the gap to the next, at an even speed: in Cursor mode a longer word gets proportionally more of the time (the passage still averages your WPM), and the speed eases into and out of punctuation pauses instead of jumping. The dot adds a short fading trail. Cursor tips stay close to the text at every size. Highlight and outline ease into each word/group. Line returns reposition directly without a diagonal trail. System reduced-motion preferences disable travel and trails.
 - **Auto** (the default for unset preferences) uses dark green on light article backgrounds and pale green on dark backgrounds. Or choose **green, blue, purple, red, orange, or black**. Saved colors from older versions are preserved; select Auto to enable adaptation. Background images/gradients may need a manual color.
 - In Highlight mode, select **1–4 words per highlight**. Groups stop at line/paragraph boundaries and your selected end word. Each group receives the combined reading time of its words, so 250 WPM is still 250 words per minute, not 250 groups.
 - Adjust speed between **60 and 1,000 WPM**. Natural pauses add time at punctuation and paragraph ends. Scrolling and browser slowdowns can extend elapsed reading time; words are never deliberately skipped to catch up.
-- The toolbar collapses to a translucent circular WordGlide logo during playback. Click it to pause and expand; drag either the circle or the panel's dotted top bar to reposition it. Transparency uses simple opacity, not background blur. **Set start**, **Set end**, and **Area** choose the passage; **?** reopens the tutorial.
+- The toolbar collapses to a translucent circular WordGlide logo during playback. Click it to pause and expand; drag either the circle or the grabber at the top of the panel to reposition it. The circle's transparency uses simple opacity, not background blur. **Set start**, **Set end**, and **Area** choose the passage; **?** reopens the tutorial.
 - Turn off **Show page controls** in the extension popup to hide the panel and logo without stopping the reading guide. Restore them with the same switch. The tutorial temporarily shows controls when needed.
 - New lines get a **120 ms settling pause** before reading continues, without a diagonal sweep. This adds a little time beyond the base WPM.
 - **Pause** saves your place. **Stop** returns to the selected start. **×** removes the guide and ends the session.
@@ -42,7 +42,19 @@ Auto-scroll accelerates and decelerates gently over 450–1,800ms depending on d
 
 Desktop Chromium browsers, ordinary left-to-right HTML articles, and rendered GitHub README prose. Includes headings, paragraphs, lists, quotations, links, and inline code. Skips navigation, hidden content, controls, fenced code blocks, and tables.
 
-Browser-internal pages, the extension store, built-in PDF viewers, canvas text, embedded frames, and closed shadow roots are not supported. Very unusual layouts and text that has not been rendered may require scrolling into view or selecting a smaller reading area. No claim is made about increased comprehension or a universally comfortable reading speed.
+## Read a PDF
+
+Chrome's built-in PDF viewer keeps its text out of reach of extensions, so WordGlide reads PDFs in its own reader. On a PDF tab, click the extension icon (or press the shortcut): the tab turns into the WordGlide reader with the same PDF, and the usual controls appear. **Open a PDF…** in the reader's top bar opens a file from your computer; **Original** goes back to the PDF's own address.
+
+- **Dark background** in the top bar darkens everything around the pages; it follows your system's dark mode until you use it, then remembers your choice. The pages themselves stay as the PDF draws them, and the reading guide keeps the colors for a white page.
+- The PDF is fetched again from inside its own tab, with that site's sign-in, so no extra site permissions are needed. Nothing leaves your computer.
+- Running headers, footers and page numbers are skipped, and so are figure labels and lone equations. A word broken by a line-end hyphen ("atten-" / "tion") is read as one word, even across a page break. Sentences continue across page breaks.
+- Single-column text reads best. Two-column papers mostly read in order, but tables, sidebars, footnotes and figure captions can land between paragraphs.
+- Scanned PDFs (pictures of text) have no text to follow; the reader says so. Password-protected PDFs aren't supported yet.
+- Local `file://` PDFs: Chrome doesn't let extensions read them directly, so the reader asks you to choose the file once.
+- Reloading the reader fetches the PDF again from its address; for PDFs behind a sign-in, go back to the original and open WordGlide there.
+
+Browser-internal pages, the extension store, canvas text, embedded frames, and closed shadow roots are not supported. Very unusual layouts and text that has not been rendered may require scrolling into view or selecting a smaller reading area. No claim is made about increased comprehension or a universally comfortable reading speed.
 
 ## Development
 
@@ -97,7 +109,8 @@ That writes `wordglide-<version>.zip` with `manifest.json` at the archive root, 
 Then, at the [developer dashboard](https://chrome.google.com/webstore/devconsole) (one-time $5 registration):
 
 1. Upload the zip.
-2. Screenshots: 1280×800 or 640×400. Take them from `test-results/`.
+2. Screenshots: 1280×800 or 640×400. Upload the five in `store/screenshots/` from `npm run shots`, not the test fixture shots in `test-results/`.
+   Promo tiles: the small (440×280) and marquee (1400×560) tiles in `store/promo/` from `npm run promo`.
 3. Single purpose: a reading guide that moves a marker through the words of the page you are on, at a pace you set.
 4. Permission justifications — `activeTab` and `scripting`: the guide is injected into the current tab only when you click the toolbar button (`chrome.scripting.executeScript` in `background.ts`). There are no `content_scripts` and no host permissions. `storage`: your settings stay in the browser.
 5. Data usage: nothing is collected. The only outbound request in the codebase is `chrome.tabs.create` opening the walkthrough article, on an explicit button press.

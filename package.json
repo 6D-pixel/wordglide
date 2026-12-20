@@ -1,17 +1,18 @@
 {
   "name": "wordglide",
-  "version": "0.5.1",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test tests/core.test.ts",
+    "test": "node --experimental-strip-types --test tests/core.test.ts tests/pdf-layout.test.ts",
     "test:browser": "npm run build && playwright test",
     "icons": "node scripts/icons.mjs",
     "package": "node scripts/build.mjs --release && node scripts/package.mjs",
-    "shots": "npm run build && node scripts/shots.mjs"
+    "shots": "npm run build && node scripts/shots.mjs",
+    "promo": "npm run build && node scripts/promo.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -21,6 +22,7 @@
     "esbuild": "^0.25.0",
     "eslint": "^10.11.0",
     "globals": "^17.12.0",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.70.1"
   }

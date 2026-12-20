@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults, segmentText, sanitizeSettings, durationFor, travelDuration, scrollDuration, scrollEase } from '../src/core.ts';
+import { defaults, segmentText, sanitizeSettings, durationFor, sweepSpan, blendedSlope, sweepEase, travelDuration, scrollDuration, scrollEase, isWebStore, plainError, webStoreMessage } from '../src/core.ts';
 
 test('segments whitespace, punctuation, unicode and non-breaking spaces', () => {
   const tokens = segmentText('Hello, world! Café\u00a0reader.');
@@ -69,4 +69,41 @@ test('scroll easing starts and stops gently and scales with distance', () => {
   assert.ok(scrollEase(.01) < .001); assert.ok(1 - scrollEase(.99) < .001);
   assert.ok(scrollDuration(600) > scrollDuration(100));
   assert.equal(scrollDuration(10000), 1800);
+});
+test('sentence pauses skip dotted abbreviations and initials but not numbers or ellipses', () => {
+  const at = (text: string, word: string) => durationFor(segmentText(text).find(t => t.text === word)!, false, defaults);
+  assert.equal(at('e.g. this', 'e.g'), 240);
+  assert.equal(at('the U.S. Army', 'U.S'), 240);
+  assert.equal(at('J. Smith', 'J'), 240);
+  assert.equal(at('It was 2020. Then', '2020'), 360);
+  assert.equal(at('So did I. Then', 'I'), 360);
+  assert.equal(at('And then… Later', 'then'), 360);
+  assert.equal(at('version 1.5 or', '1.5'), 240);
+});
+test('cursor time follows each word\'s span, and sweep speeds blend without overshoot', () => {
+  assert.equal(sweepSpan('a'), 2); assert.equal(sweepSpan('Café'), 5);
+  assert.equal(durationFor(segmentText('Hello,')[0], false, defaults, 2), 600);
+  assert.equal(durationFor(segmentText('Hello')[0], false, { ...defaults, natural: false }, .5), 120);
+  assert.equal(blendedSlope(100, 200, 100, 300), 100);
+  assert.equal(blendedSlope(50, 200, 400, 200), 100);
+  assert.equal(blendedSlope(0, 200, 400, 200), 0);
+  assert.equal(sweepEase(.3, 1, 1), .3);
+  const e = 1e-6;
+  for (const into of [0, .5, 1, 1.5, 2]) for (const out of [0, .5, 1, 1.5, 2]) {
+    assert.equal(sweepEase(0, into, out), 0); assert.equal(sweepEase(1, into, out), 1);
+    for (let t = 0; t < 1; t += .01) assert.ok(sweepEase(t + .01, into, out) >= sweepEase(t, into, out));
+    assert.ok(Math.abs(sweepEase(e, into, out) / e - into) < 1e-4);
+    assert.ok(Math.abs((1 - sweepEase(1 - e, into, out)) / e - out) < 1e-4);
+  }
+});
+
+test('the Chrome Web Store gets a plain-words message, other errors pass through', () => {
+  assert.equal(isWebStore('https://chromewebstore.google.com/detail/wordglide/abc'), true);
+  assert.equal(isWebStore('https://chrome.google.com/webstore/detail/abc'), true);
+  assert.equal(isWebStore('https://chrome.google.com/search'), false);
+  assert.equal(isWebStore('https://example.com/webstore'), false);
+  assert.equal(isWebStore('not a url'), false);
+  assert.equal(plainError('The extensions gallery cannot be scripted.'), webStoreMessage);
+  assert.equal(plainError('Something else went wrong'), 'Something else went wrong');
+  assert.doesNotMatch(webStoreMessage, /gallery|scripted/);
 });

@@ -15,14 +15,15 @@ export const guideCSS = `
   .marker svg{width:100%;height:100%;display:block;overflow:visible}
   .fragment{border-radius:4px;background:#edc96155;will-change:transform,width;height:auto}
   .fragment.outline{background:transparent;border:var(--guide-stroke,2px) solid #5d8150}
-  .trail-dot{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;animation:trail-fade 180ms linear forwards}
-  @keyframes trail-fade{from{opacity:.3}to{opacity:0}}
+  .trail-dot{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;opacity:0}
 `;
 
 export class Guide {
   readonly marker = document.createElement('div');
   readonly fragments = document.createElement('div');
   readonly trail = document.createElement('div');
+  private trailPool: { element: HTMLElement; animation: Animation }[] = [];
+  private trailIndex = 0;
   private lastDot?: { x: number; y: number };
   private settings: Settings = { ...defaults };
   private lastRects: DOMRect[] = [];
@@ -49,7 +50,7 @@ export class Guide {
     this.marker.style.setProperty('--guide-stroke', String(settings.thickness));
     this.color = settings.color === 'auto' ? this.color : palette[settings.color];
     this.marker.style.color = this.color;
-    this.trail.replaceChildren(); this.lastDot = undefined;
+    this.clearTrail(); this.lastDot = undefined;
     this.fragments.style.setProperty('--guide-stroke', `${settings.thickness}px`);
   }
 
@@ -101,8 +102,14 @@ export class Guide {
     this.visible = true; this.lastRects = rects;
   }
 
+  private clearTrail() {
+    for (const { animation } of this.trailPool) animation.cancel();
+    this.trailPool = []; this.trailIndex = 0;
+    this.trail.replaceChildren();
+  }
+
   freeze() {
-    this.trail.replaceChildren(); this.lastDot = undefined;
+    this.clearTrail(); this.lastDot = undefined;
     // Read the rendered positions before any writes; resume starts here, not at
     // the previous word or at the CSS transition's unfinished destination.
     const elements = [this.marker, ...this.fragments.children] as HTMLElement[];
@@ -111,7 +118,7 @@ export class Guide {
   }
 
   hide() {
-    this.trail.replaceChildren(); this.lastDot = undefined;
+    this.clearTrail(); this.lastDot = undefined;
     this.marker.style.display = 'none'; this.marker.style.transition = 'none';
     this.fragments.replaceChildren(); this.visible = false; this.lastRects = [];
   }
@@ -141,13 +148,20 @@ export class Guide {
     const y = edge + size / 2;
     const dotShape = this.settings.cursorShape === 'dot';
     if (dotShape && animate && this.lastDot && Math.abs(y - this.lastDot.y) < 4 && x > this.lastDot.x && x - this.lastDot.x < 80) {
-      const dot = document.createElement('i'); dot.className = 'trail-dot';
+      // Keep a bounded pool: steady playback only updates transforms and restarts
+      // opacity animations, without allocating/removing DOM nodes every frame.
+      let slot = this.trailPool[this.trailIndex];
+      if (!slot) {
+        const element = document.createElement('i'); element.className = 'trail-dot';
+        this.trail.append(element);
+        const animation = element.animate([{ opacity: .3 }, { opacity: 0 }], { duration: 180 });
+        slot = { element, animation }; this.trailPool.push(slot);
+      }
       const diameter = size * 12 / 32;
-      dot.style.cssText = `width:${diameter}px;height:${diameter}px;background:${this.color};transform:translate3d(${this.lastDot.x - diameter / 2}px,${y - diameter / 2}px,0)`;
-      this.trail.append(dot);
-      dot.addEventListener('animationend', () => dot.remove(), { once: true });
-      while (this.trail.childElementCount > 16) this.trail.firstElementChild!.remove();
-    } else if (!animate || (this.lastDot && Math.abs(y - this.lastDot.y) >= 4)) this.trail.replaceChildren();
+      slot.element.style.cssText = `width:${diameter}px;height:${diameter}px;background:${this.color};transform:translate3d(${this.lastDot.x - diameter / 2}px,${y - diameter / 2}px,0)`;
+      slot.animation.currentTime = 0; slot.animation.play();
+      this.trailIndex = (this.trailIndex + 1) % 16;
+    } else if (!animate || (this.lastDot && Math.abs(y - this.lastDot.y) >= 4)) this.clearTrail();
     this.lastDot = { x, y };
     this.marker.style.display = 'block'; this.marker.style.transition = 'none';
     const anchorX = dotShape ? .5 : this.settings.cursorShape === 'hand' ? .394 : 7 / 32;

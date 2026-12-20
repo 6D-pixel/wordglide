@@ -1,13 +1,27 @@
+let probe: CanvasRenderingContext2D | null | undefined;
+// Computed colors keep their authored space (oklch(), lab(), color(...)); a canvas pixel
+// converts any of them to sRGB.
+function channelsOf(css: string): number[] | undefined {
+  if (css.startsWith('rgb')) {
+    const channels = css.match(/[\d.]+/g)?.map(Number);
+    return channels && channels.length >= 3 ? [channels[0], channels[1], channels[2], channels[3] ?? 1] : undefined;
+  }
+  probe ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!probe) return undefined;
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = '#0000'; probe.fillStyle = css;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
+  return [r, g, b, a / 255];
+}
 // Read the article's surface rather than assuming the browser's theme matches
 // the website. Composite translucent ancestor backgrounds over the page canvas.
 export function surfaceColor(element: Element): string {
   const layers: number[][] = [];
   for (let node: Element | null = element; node; node = node.parentElement) {
-    const css = getComputedStyle(node).backgroundColor;
-    if (!css.startsWith('rgb')) continue;
-    const channels = css.match(/[\d.]+/g)?.map(Number);
-    if (!channels || channels.length < 3) continue;
-    const alpha = channels[3] ?? 1;
+    const channels = channelsOf(getComputedStyle(node).backgroundColor);
+    if (!channels) continue;
+    const alpha = channels[3];
     if (alpha > 0) layers.push([...channels.slice(0, 3), alpha]);
     if (alpha >= 1) break;
   }

@@ -33,15 +33,34 @@ export function segmentText(text: string): Segment[] {
   return result;
 }
 
-const abbreviations = /^(?:mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|eg|ie|e|g|i)$/i;
-export function durationFor(token: Segment, paragraphEnd: boolean, settings: Settings): number {
-  const base = 60000 / settings.wpm;
+const abbreviations = /^(?:mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|eg|ie)$/i;
+// Intl.Segmenter keeps "e.g", "U.S" and "a.m" whole; a lone capital is an initial ("J. Smith"), except "I".
+const isAbbreviation = (text: string) => abbreviations.test(text) || /\p{L}\.\p{L}/u.test(text) || (/^\p{Lu}$/u.test(text) && text !== 'I');
+// A cursor sweeps a word and the gap after it; letters + 1 approximates that span.
+export function sweepSpan(text: string): number { return [...text].length + 1; }
+// `span` scales the word's share of time. The cursor passes sweepSpan / the passage's
+// mean, so it keeps an even speed while the passage still averages the chosen WPM.
+export function durationFor(token: Segment, paragraphEnd: boolean, settings: Settings, span = 1): number {
+  const base = 60000 / settings.wpm * span;
   if (!settings.natural) return base;
   let weight = 1;
   if (/[,;:]/.test(token.punctuation)) weight = 1.25;
-  if (/[!?]/.test(token.punctuation) || (/\./.test(token.punctuation) && !abbreviations.test(token.text) && !/^\d+(?:\.\d+)*$/.test(token.text))) weight = 1.5;
+  if (/[!?]/.test(token.punctuation) || (/[.…]/.test(token.punctuation) && !isAbbreviation(token.text))) weight = 1.5;
   if (paragraphEnd) weight = 1.8;
   return base * weight;
+}
+
+// Steffen's monotone slope where two sweeps meet (speeds s0, s1 over times h0, h1): a
+// weighted mean of the two speeds, capped at twice the slower so the sweep never overshoots.
+export function blendedSlope(s0: number, h0: number, s1: number, h1: number): number {
+  if (s0 <= 0 || s1 <= 0) return 0;
+  return Math.min(2 * s0, 2 * s1, (s0 * h1 + s1 * h0) / (h0 + h1));
+}
+// Cubic Hermite over one word's sweep. `into` and `out` are the end speeds relative to the
+// word's average; blendedSlope keeps them within [0, 2], where the curve is monotonic.
+export function sweepEase(progress: number, into: number, out: number): number {
+  const t = Math.min(1, Math.max(0, progress));
+  return t + (into - 1) * t * (1 - t) ** 2 - (out - 1) * t * t * (1 - t);
 }
 
 export function travelDuration(duration: number, newLine: boolean): number {
@@ -57,3 +76,17 @@ export type Command = { type: 'snapshot' | 'play' | 'pause' | 'stop' | 'dispose'
 export function scrollDuration(distance: number): number { return Math.max(450, Math.min(1800, Math.abs(distance) * 1.8)); }
 export function scrollEase(progress: number): number { return progress * progress * (3 - 2 * progress); }
 export type Reply = { ok: true; snapshot: Snapshot } | { ok: false; error: string };
+
+// Chrome lets no extension run on its own Web Store, and says so as "The extensions
+// gallery cannot be scripted." Catch the store by address first, and reword Chrome's
+// message if it arrives anyway.
+export const webStoreMessage = 'WordGlide can’t run on the Chrome Web Store. Open an article on another website to use it.';
+export function isWebStore(url: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(url);
+    return hostname === 'chromewebstore.google.com' || (hostname === 'chrome.google.com' && pathname.startsWith('/webstore'));
+  } catch { return false; }
+}
+export function plainError(message: string): string {
+  return /gallery cannot be scripted/i.test(message) ? webStoreMessage : message;
+}
