@@ -1,6 +1,6 @@
 # WordGlide
 
-A word-by-word reading guide for articles and GitHub READMEs. The page stays in its original layout while a visual cursor, highlight, or outline moves through the passage at your chosen pace.
+A word-by-word reading guide for articles, GitHub READMEs and PDFs. The page stays in its original layout while a visual cursor, highlight, or outline moves through the passage at your chosen pace.
 
 ## Install in Chrome or Brave
 
@@ -10,7 +10,7 @@ The ready-to-load extension is in `dist/` after building.
 2. Enable **Developer mode**.
 3. Click **Load unpacked**, then select this project's **dist** folder.
 4. Pin WordGlide using the browser's Extensions menu.
-5. Open an article or a GitHub README, then click the extension icon.
+5. Open an article, a GitHub README or a PDF, then click the extension icon.
 
 After rebuilding, click **Reload** on the extension card. Reload an already-open article if its old controls are still present; reactivating the extension also removes the old overlay.
 
@@ -42,7 +42,19 @@ Auto-scroll accelerates and decelerates gently over 450–1,800ms depending on d
 
 Desktop Chromium browsers, ordinary left-to-right HTML articles, and rendered GitHub README prose. Includes headings, paragraphs, lists, quotations, links, and inline code. Skips navigation, hidden content, controls, fenced code blocks, and tables.
 
-Browser-internal pages, the extension store, built-in PDF viewers, canvas text, embedded frames, and closed shadow roots are not supported. Very unusual layouts and text that has not been rendered may require scrolling into view or selecting a smaller reading area. No claim is made about increased comprehension or a universally comfortable reading speed.
+## Read a PDF
+
+Chrome's built-in PDF viewer keeps its text out of reach of extensions, so WordGlide reads PDFs in its own reader. On a PDF tab, click the extension icon (or press the shortcut): the tab turns into the WordGlide reader with the same PDF, and the usual controls appear. **Open a PDF…** in the reader's top bar opens a file from your computer; **Original** goes back to the PDF's own address.
+
+- **Dark background** in the top bar darkens everything around the pages; it follows your system's dark mode until you use it, then remembers your choice. The pages themselves stay as the PDF draws them, and the reading guide keeps the colors for a white page.
+- The PDF is fetched again from inside its own tab, with that site's sign-in, so no extra site permissions are needed. Nothing leaves your computer.
+- Running headers, footers and page numbers are skipped, and so are figure labels and lone equations. A word broken by a line-end hyphen ("atten-" / "tion") is read as one word, even across a page break. Sentences continue across page breaks.
+- Single-column text reads best. Two-column papers mostly read in order, but tables, sidebars, footnotes and figure captions can land between paragraphs.
+- Scanned PDFs (pictures of text) have no text to follow; the reader says so. Password-protected PDFs aren't supported yet.
+- Local `file://` PDFs: Chrome doesn't let extensions read them directly, so the reader asks you to choose the file once.
+- Reloading the reader fetches the PDF again from its address; for PDFs behind a sign-in, go back to the original and open WordGlide there.
+
+Browser-internal pages, the extension store, canvas text, embedded frames, and closed shadow roots are not supported. Very unusual layouts and text that has not been rendered may require scrolling into view or selecting a smaller reading area. No claim is made about increased comprehension or a universally comfortable reading speed.
 
 ## Development
 

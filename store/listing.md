@@ -15,9 +15,9 @@ Brave needs no second submission: it installs from this listing.
 
     WordGlide
 
-## Short description  (from manifest.json, 86 chars, cap is 132)
+## Short description  (from manifest.json, 92 chars, cap is 132)
 
-    Find your reading rhythm. A gentle word-by-word guide for articles and GitHub READMEs.
+    Find your reading rhythm. A gentle word-by-word guide for articles, GitHub READMEs and PDFs.
 
 ## Category
 
@@ -30,8 +30,8 @@ Productivity → Workflow & Planning
     layout, the images, the links and the code stay exactly where the author
     put them. Only your attention moves.
 
-    Click the toolbar button on any article or GitHub README, pick a word to
-    start from, and press Space.
+    Click the toolbar button on any article, GitHub README or PDF, pick a
+    word to start from, and press Space.
 
     THREE GUIDE STYLES
     · Cursor — a marker under the line, sweeping the whole word and the gap
@@ -60,6 +60,16 @@ Productivity → Workflow & Planning
     block, point it at the right one. Space plays and pauses, Esc pauses, and
     Alt with the arrow keys steps a word at a time.
 
+    PDFS TOO
+    The browser's PDF viewer shows no text to extensions, so on a PDF tab
+    WordGlide reopens the same file in its own reader: the pages drawn as
+    they are, with the guide moving over their words. Running headers, page
+    numbers and figure labels are skipped, words hyphenated across lines are
+    joined, and sentences carry across page breaks. Local PDFs open through a
+    file picker. The area around the pages can go dark; the pages stay as
+    printed. Scanned PDFs, which hold pictures of text rather than text, are
+    detected and reported.
+
     IT GETS OUT OF THE WAY
     The on-page panel collapses to a small circle you can drag anywhere, or
     hide entirely while the guide keeps running.
@@ -82,8 +92,9 @@ Productivity → Workflow & Planning
     WHERE IT WON'T WORK
     Desktop Chromium browsers, on left-to-right pages. It cannot run where
     extensions are not allowed to: the browser's own pages, the extension
-    store, the built-in PDF viewer, text drawn into a canvas, embedded frames
-    and closed shadow roots.
+    store, text drawn into a canvas, embedded frames and closed shadow roots.
+    In PDFs, multi-column layouts can read captions or footnotes out of
+    order, and password-protected PDFs are not supported.
 
 ## Single purpose
 
@@ -102,9 +113,11 @@ activeTab
 scripting
 
     The guide's code is injected into the current tab on that click
-    (chrome.scripting.executeScript in background.ts). The extension declares
-    no content_scripts and no host permissions, so nothing runs anywhere until
-    you ask for it.
+    (chrome.scripting.executeScript in background.ts). On a PDF tab it first
+    injects a short check that reads the PDF's bytes from inside that tab, so
+    its own reader can show the file you already have open. The extension
+    declares no content_scripts and no host permissions, so nothing runs
+    anywhere until you ask for it.
 
 storage
 
@@ -117,10 +130,12 @@ storage
 
 Tick nothing collected, and certify:
 
-    This extension does not collect or transmit any user data. It makes no
-    network requests. The only outbound action in the codebase is
-    chrome.tabs.create opening the walkthrough's example article in a new
-    tab, and only when you press that button.
+    This extension does not collect or transmit any user data. Its only
+    network requests fetch a PDF you asked it to open, from that PDF's own
+    address, so it can be displayed; nothing is sent anywhere. The only other
+    outbound action in the codebase is chrome.tabs.create opening the
+    walkthrough's example article in a new tab, and only when you press that
+    button.
 
 ## Screenshots  (1280×800, `store/screenshots/`, from `npm run shots`)
 

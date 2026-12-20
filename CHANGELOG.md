@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- PDFs: on a PDF tab, WordGlide opens the PDF in its own reader (Chrome's viewer exposes no text to extensions), and the cursor, highlight and outline work on it as on an article. The reader draws pages with PDF.js and lays the text over them; it skips running headers, footers, page numbers and figure labels, joins words hyphenated across lines, and carries sentences across page breaks. Local PDFs open through a file picker. Scanned PDFs are detected and reported. The area around the pages goes dark with the system's dark mode, or with the reader's **Dark background** button (remembered); pages stay as drawn. No new permissions. The package grows from about 0.1 MB to 2.4 MB, almost all of it PDF.js.
+
 ## 0.6.0
 
 - On the Chrome Web Store, the popup now says WordGlide can’t run there, instead of Chrome’s “The extensions gallery cannot be scripted.”

@@ -10,7 +10,19 @@ const release = process.argv.includes('--release');
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 await build({ entryPoints: ['src/content.ts', 'src/background.ts', 'src/popup.ts'], outdir: 'dist', bundle: true, format: 'iife', target: 'chrome120', sourcemap: !release, loader: { '.css': 'text' }, define: { __BUILD_ID__: JSON.stringify(`${version}-${Date.now()}`) } });
-await Promise.all(['manifest.json', 'popup.html', 'styles.css'].map(file => copyFile(file, `dist/${file}`)));
+// The PDF reader is a module page: PDF.js ships as ES modules. The legacy build
+// carries the polyfills Chrome 120 needs (the modern one calls newer built-ins).
+await build({ entryPoints: ['src/reader.ts'], outdir: 'dist', bundle: true, format: 'esm', target: 'chrome120', sourcemap: !release, logOverride: { 'empty-import-meta': 'silent' } });
+await Promise.all(['manifest.json', 'popup.html', 'reader.html', 'styles.css'].map(file => copyFile(file, `dist/${file}`)));
+// PDF.js's worker and the data it fetches at run time: fonts a PDF names but doesn't
+// embed, CJK character maps, image decoders and colour profiles. QuickJS runs PDF
+// scripts (form JavaScript), which the reader never does, so it stays out.
+const pdfjs = 'node_modules/pdfjs-dist';
+await mkdir('dist/pdfjs', { recursive: true });
+await copyFile(`${pdfjs}/legacy/build/pdf.worker.min.mjs`, 'dist/pdfjs/pdf.worker.min.mjs');
+await copyFile(`${pdfjs}/LICENSE`, 'dist/pdfjs/LICENSE');
+for (const folder of ['standard_fonts', 'cmaps', 'iccs']) await cp(`${pdfjs}/${folder}`, `dist/pdfjs/${folder}`, { recursive: true });
+await cp(`${pdfjs}/wasm`, 'dist/pdfjs/wasm', { recursive: true, filter: path => !/quickjs/i.test(path) });
 // The toolbar mark, at the paths manifest.json names. Missing icons are not a
 // build error in Chrome — you get a grey puzzle piece and a store rejection —
 // so the copy is checked here rather than discovered on upload.
