@@ -1,6 +1,9 @@
+import { isWebStore, plainError, webStoreMessage } from './core.ts';
+
 async function activateTab(): Promise<{ ok: true; tabId: number }> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !/^https?:/.test(tab.url ?? '')) throw new Error('Open an article or README on a regular website to begin. Browser pages and PDFs are not supported.');
+  if (isWebStore(tab.url!)) throw new Error(webStoreMessage);
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
   const pending = await chrome.storage.session.get('tutorialTab');
   if (pending.tutorialTab === tab.id) {
@@ -19,7 +22,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     return true;
   }
   if (message?.type !== 'activate') return;
-  activateTab().then(respond).catch(error => respond({ ok: false, error: String(error.message ?? error) }));
+  activateTab().then(respond).catch(error => respond({ ok: false, error: plainError(String(error.message ?? error)) }));
   return true;
 });
 

@@ -32,9 +32,13 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
   container.innerHTML = controlsHTML;
   let snapshot: Snapshot | undefined;
   let introOpen = true, disposed = false;
+  // A committed WPM field shows the clamped value even while it keeps focus, until typing resumes.
+  let committed: HTMLInputElement | undefined;
   const welcome = container.querySelector<HTMLElement>('.welcome')!;
   const controls = container.querySelector<HTMLElement>('.reader-controls')!;
   const tour = mountWalkthrough(welcome);
+  // Range tracks tint up to the knob; the stylesheet reads the position from --fill.
+  const fill = (input: HTMLInputElement) => input.style.setProperty('--fill', String(Math.min(1, Math.max(0, (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min) || 1)))));
   function showIntro(show: boolean) {
     if (show && !introOpen) tour.reset();
     if (!show) tour.stop();
@@ -84,11 +88,13 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     const input = event.target as HTMLInputElement;
     if (welcome.contains(input)) return;
     if (input.matches('.group-option select')) send({ type: 'settings', settings: { groupSize: Number(input.value) } });
-    if (!input.dataset.appearance && (input.type === 'number' || input.type === 'range')) send({ type: 'settings', settings: { wpm: Number(input.value) } });
+    if (!input.dataset.appearance && (input.type === 'number' || input.type === 'range')) { committed = input; send({ type: 'settings', settings: { wpm: Number(input.value) } }); }
     if (input.dataset.setting) send({ type: 'settings', settings: { [input.dataset.setting]: input.checked } });
   });
   container.addEventListener('input', event => {
     const input = event.target as HTMLInputElement;
+    if (input.type === 'range') fill(input);
+    if (input === committed) committed = undefined;
     if (input.dataset.appearance) send({ type: 'settings', settings: { [input.dataset.appearance]: Number(input.value) } });
   });
   const update = (next: Snapshot) => {
@@ -102,7 +108,7 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     set('.word', next.word.slice(0, 24));
     set('.primary[data-command="play"]', next.status === 'playing' ? 'Ⅱ Pause' : next.status === 'finished' ? '↻ Restart' : next.status === 'paused' ? '▶ Resume' : '▶ Play');
     (container.querySelector('.progress-fill') as HTMLElement).style.width = `${next.count ? Math.min(100, 100 * (next.index - next.start + 1) / (next.end - next.start + 1)) : 0}%`;
-    controls.querySelectorAll<HTMLInputElement>('input[type="number"],input[type="range"]:not([data-appearance])').forEach(el => { if (el !== (container.getRootNode() as Document | ShadowRoot).activeElement) el.value = String(next.settings.wpm); });
+    controls.querySelectorAll<HTMLInputElement>('input[type="number"],input[type="range"]:not([data-appearance])').forEach(el => { if (el === committed || el !== (container.getRootNode() as Document | ShadowRoot).activeElement) el.value = String(next.settings.wpm); });
     container.querySelectorAll<HTMLInputElement>('[data-appearance]').forEach(el => { if (el !== (container.getRootNode() as Document | ShadowRoot).activeElement) el.value = String(next.settings[el.dataset.appearance as 'cursorSize' | 'thickness']); });
     set('.size-value', `${next.settings.cursorSize} px`); set('.thickness-value', String(next.settings.thickness));
     const sizeInput = container.querySelector<HTMLInputElement>('[data-appearance="cursorSize"]')!;
@@ -118,6 +124,7 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     (container.querySelector('.thickness-row') as HTMLElement).hidden = next.settings.mode === 'cursor' && next.settings.cursorShape === 'dot';
     container.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(el => { el.setAttribute('aria-pressed', String(el.dataset.mode === next.settings.mode)); });
     container.querySelectorAll<HTMLInputElement>('[data-setting]').forEach(el => { el.checked = next.settings[el.dataset.setting as 'natural' | 'autoScroll' | 'showControls']; });
+    container.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(fill);
   };
   return Object.assign(update, { closeIntro: () => showIntro(false), isIntroOpen: () => introOpen, dispose: () => { disposed = true; tour.dispose(); chrome.storage.onChanged.removeListener(storageListener); } });
 }

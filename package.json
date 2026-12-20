@@ -1,6 +1,6 @@
 {
   "name": "wordglide",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
     "test:browser": "npm run build && playwright test",
     "icons": "node scripts/icons.mjs",
     "package": "node scripts/build.mjs --release && node scripts/package.mjs",
-    "shots": "npm run build && node scripts/shots.mjs"
+    "shots": "npm run build && node scripts/shots.mjs",
+    "promo": "npm run build && node scripts/promo.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

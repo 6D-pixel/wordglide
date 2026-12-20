@@ -21,7 +21,7 @@ test.beforeAll(async () => {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   context = await chromium.launchPersistentContext(join(folder, 'profile'), {
-    ...(process.env.WORDGLIDE_BROWSER ? { executablePath: process.env.WORDGLIDE_BROWSER } : { channel: 'chromium' }), headless: true, viewport: { width: 1280, height: 800 },   // a Chrome Web Store screenshot size, so the shots these tests take are the shots the listing uses
+    ...(process.env.WORDGLIDE_BROWSER ? { executablePath: process.env.WORDGLIDE_BROWSER } : { channel: 'chromium' }), headless: true, viewport: { width: 1280, height: 800 },   // a Chrome Web Store screenshot size; the listing's own shots come from scripts/shots.mjs
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
@@ -461,7 +461,8 @@ test('dot line returns clear old trails without diagonal travel', async () => {
   const samples = page.evaluate(async () => {
     const shadow = document.querySelector('[data-wordglide]')!.shadowRoot!;
     const points: { y: number; trailY: number[] }[] = []; const began = performance.now();
-    while (performance.now() - began < 750) {
+    // A long word gets proportionally more time, so "curiosity" outlasts one base duration.
+    while (performance.now() - began < 1500) {
       await new Promise(requestAnimationFrame);
       points.push({ y: shadow.querySelector('.marker')!.getBoundingClientRect().top, trailY: [...shadow.querySelectorAll('.trail-dot')].map(el => el.getBoundingClientRect().top) });
     }
@@ -676,5 +677,99 @@ test('new lines get a short settling pause before the cursor sweeps again', asyn
   const first = await x();
   await page.waitForTimeout(60); expect(await x()).toBeCloseTo(first, 1);
   await page.waitForTimeout(180); expect(await x()).toBeGreaterThan(first + 2);
+  await page.close();
+});
+
+test('a saved toolbar position still steps aside for the words being read', async () => {
+  const { page, tabId } = await open();
+  const linked = await point(page, '#first', 'linked');
+  await command(tabId, { type: 'dispose' });
+  await worker.evaluate(async position => { await chrome.storage.local.set({ toolbarPosition: position }); }, { x: linked.x - 20, y: linked.y - 20 });
+  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await expect(page.locator('.position')).not.toHaveText('No passage selected');
+  await command(tabId, { type: 'pick-start' });
+  const first = await point(page, '#first', 'Start'); await page.mouse.click(first.x, first.y);
+  await command(tabId, { type: 'pick-end' });
+  const last = await point(page, '#first', 'curiosity'); await page.mouse.click(last.x, last.y);
+  await command(tabId, { type: 'settings', settings: { wpm: 600, natural: false } });
+  await command(tabId, { type: 'play' });
+  await expect.poll(async () => (await command(tabId, { type: 'snapshot' })).status).toBe('finished');
+  const box = (await page.locator('.shell').boundingBox())!;
+  const covers = linked.x >= box.x && linked.x <= box.x + box.width && linked.y >= box.y && linked.y <= box.y + box.height;
+  expect(covers).toBe(false);
+  await page.close();
+});
+test('picking survives a page update, and an empty area keeps area picking open', async () => {
+  const { page, tabId } = await open();
+  await command(tabId, { type: 'pick-start' });
+  await page.locator('#p2').evaluate(el => el.append(document.createTextNode(' An added sentence.')));
+  await page.waitForTimeout(400);
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('picking-start');
+  await expect(page.locator('.hint')).toBeVisible();
+  const p = await point(page, '#first', 'with'); await page.mouse.click(p.x, p.y);
+  expect((await command(tabId, { type: 'snapshot' })).word).toBe('with');
+  await page.evaluate(() => { const empty = document.createElement('div'); empty.id = 'empty'; empty.style.cssText = 'height:80px;width:300px;margin:20px'; document.body.prepend(empty); });
+  await command(tabId, { type: 'pick-area' });
+  await page.locator('#empty').click();
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('picking-area');
+  await expect(page.locator('.hint')).toContainText('No readable prose');
+  await page.close();
+});
+test('a clamped WPM entry shows the real speed, and hash changes keep the reader', async () => {
+  const { page, tabId } = await open();
+  const wpm = page.getByRole('spinbutton', { name: 'Words per minute' });
+  await wpm.fill('5000'); await wpm.press('Enter');
+  expect((await command(tabId, { type: 'snapshot' })).settings.wpm).toBe(1000);
+  await expect(wpm).toHaveValue('1000'); await expect(wpm).toBeFocused();
+  await command(tabId, { type: 'settings', settings: { wpm: 120 } });
+  await command(tabId, { type: 'play' });
+  await page.evaluate(() => { history.replaceState(null, '', '#section-2'); location.hash = 'section-3'; });
+  await page.waitForTimeout(300);
+  await expect(page.locator('[data-wordglide]')).toBeAttached();
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('playing');
+  await page.close();
+});
+test('Space on a focused page button activates the button, not the reader', async () => {
+  const { page, tabId } = await open();
+  await page.evaluate(() => { const b = document.createElement('button'); b.id = 'page-button'; b.textContent = 'Like'; b.onclick = () => { b.dataset.clicked = 'yes'; }; document.body.prepend(b); b.focus(); });
+  await page.keyboard.press('Space');
+  await expect(page.locator('#page-button')).toHaveAttribute('data-clicked', 'yes');
+  expect((await command(tabId, { type: 'snapshot' })).status).not.toBe('playing');
+  await page.close();
+});
+test('automatic color reads oklch and other non-rgb backgrounds', async () => {
+  const { page } = await open();
+  await page.evaluate(() => { document.body.style.backgroundColor = 'oklch(0.2 0.02 250)'; });
+  await expect(page.locator('.marker')).toHaveCSS('color', 'rgb(183, 245, 139)');
+  await page.evaluate(() => { document.body.style.backgroundColor = 'lab(96 0 5)'; });
+  await expect(page.locator('.marker')).toHaveCSS('color', 'rgb(56, 108, 70)');
+  await page.close();
+});
+test('the dot keeps an even speed across short and long words', async () => {
+  const { page, tabId } = await open();
+  await command(tabId, { type: 'pick-start' });
+  const first = await point(page, '#p0', 'Reading'); await page.mouse.click(first.x, first.y);
+  await command(tabId, { type: 'settings', settings: { cursorShape: 'dot', wpm: 250, natural: false } });
+  const samples = page.evaluate(() => new Promise<number[][]>(done => {
+    const marker = document.querySelector('[data-wordglide]')!.shadowRoot!.querySelector<HTMLElement>('.marker')!;
+    const out: number[][] = [];
+    const observer = new MutationObserver(() => {
+      const m = /translate3d\(([-\d.]+)px, ?([-\d.]+)px/.exec(marker.style.transform);
+      if (m) out.push([document.timeline.currentTime as number, +m[1], +m[2]]);
+    });
+    observer.observe(marker, { attributes: true, attributeFilter: ['style'] });
+    setTimeout(() => { observer.disconnect(); done(out); }, 2500);
+  }));
+  await command(tabId, { type: 'play' });
+  const frames = (await samples).filter((p, i, all) => all[i + 1]?.[0] !== p[0]);
+  const speeds = frames.slice(1).map((p, i) => Math.abs(p[2] - frames[i][2]) > 1 || p[0] <= frames[i][0] ? NaN : (p[1] - frames[i][1]) / (p[0] - frames[i][0]));
+  const moving = speeds.filter(v => v > 0).sort((a, b) => a - b);
+  const mean = moving.reduce((a, b) => a + b, 0) / moving.length;
+  const steady = (v: number) => v > .3 * mean;  // excludes the new-line settling hold
+  const jumps = speeds.slice(1).flatMap((v, i) => steady(v) && steady(speeds[i]) ? [Math.abs(v - speeds[i]) / mean] : []).sort((a, b) => a - b);
+  expect(moving.length).toBeGreaterThan(60);
+  expect(moving[Math.floor(moving.length * .1)] / mean).toBeGreaterThan(.6);
+  expect(moving[Math.floor(moving.length * .9)] / mean).toBeLessThan(1.5);
+  expect(jumps[Math.floor(jumps.length * .95)]).toBeLessThan(.12);
   await page.close();
 });

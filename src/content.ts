@@ -1,5 +1,5 @@
 import css from '../styles.css';
-import { defaults, sanitizeSettings, durationFor, travelDuration, scrollDuration, scrollEase, type Settings, type Status, type Command, type Snapshot, type Reply } from './core.ts';
+import { defaults, sanitizeSettings, durationFor, sweepSpan, blendedSlope, sweepEase, travelDuration, scrollDuration, scrollEase, type Settings, type Status, type Command, type Snapshot, type Reply } from './core.ts';
 import { detectRoot, indexRoot, rectangles, tokenAtPoint, readable, type Token } from './text.ts';
 import { mountControls } from './ui.ts';
 import { Guide, guideCSS } from './guide.ts';
@@ -40,8 +40,12 @@ async function initialize() {
   let lastOwnedScroll: { scroller: HTMLElement; position: number; at: number } | undefined;
   let scrollAttempts = 0;
   let savedPosition: { x: number; y: number } | undefined;
+  // Where avoidToolbar moved the collapsed handle; it outranks the saved spot until the controls open.
+  let dodgedPosition: { x: number; y: number } | undefined;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const originalURL = location.href;
+  // Hash changes (scrollspy, in-page anchors) stay on the same article.
+  const pageURL = () => location.href.split('#')[0];
+  const originalURL = pageURL();
 
   // A DOM event also reaches an orphan from an older extension context.
   document.dispatchEvent(new Event('cursor-follow:dispose')); // Pre-WordGlide builds.
@@ -52,13 +56,30 @@ async function initialize() {
   const shadow = host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = `${css}
-    :host{all:initial} .shell{font:14px/1.45 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;color:#233b36;position:fixed;right:20px;bottom:20px;width:326px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;pointer-events:auto;border:1px solid #d4ddcb;border-radius:18px;box-shadow:0 12px 50px #102a2429;background:#f8f7f2;scrollbar-width:thin}
-    .shell .panel{padding:18px}.shell .reading{margin-top:14px}.shell h1{font-size:25px}.shell .toggles{margin-top:8px}.shell .section-label{margin-top:13px}.chrome{display:flex;align-items:center;gap:5px;padding:7px 10px;border-bottom:1px solid #e3e7da;background:#edf0e6;position:sticky;top:0;z-index:2}.drag{flex:1;color:#7e8c73;letter-spacing:2px;font-size:12px;cursor:grab;touch-action:none;background:transparent;text-align:left}.chrome button:not(.drag){width:26px;height:26px;border-radius:6px;background:transparent;color:#5c7054}.chrome button:hover{background:#dce5d2}
-    .handle{display:none;pointer-events:auto;background:#294e3e;color:#fffdf4;border-radius:28px;padding:11px 16px;box-shadow:0 5px 25px #19352b30;font-size:12px;white-space:nowrap}.shell.collapsed{width:auto;overflow:visible;background:none;border:0;box-shadow:none}.collapsed .chrome,.collapsed .panel{display:none}.collapsed .handle{display:block}
-    .shell:not(.collapsed){width:280px;border-radius:12px}.shell .panel{padding:12px}.shell .reading{margin-top:8px}.chrome{padding:3px 8px}.drag{font-size:10px}.handle{padding:8px 12px}
-    .handle{width:40px;height:40px;padding:0;border-radius:50%;font-size:27px;line-height:40px;opacity:.65;transition:opacity .15s}.handle:hover,.handle:focus-visible{opacity:1}
+    :host{all:initial}
+    .shell{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;width:280px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:hidden;pointer-events:auto;border:1px solid var(--border);border-radius:24px;background:var(--surface);box-shadow:0 12px 50px #102a2429;font:13px/1.4 var(--font);letter-spacing:normal;text-align:left;color:var(--label);color-scheme:light;-webkit-font-smoothing:antialiased}
+    /* The panel scrolls, not the shell, so the title bar stays put. */
+    .shell .panel{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px 12px;scrollbar-width:thin}
+    .chrome{position:relative;flex:none;display:flex;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--bar-edge);background:var(--bar)}
+    .drag{flex:1;align-self:stretch;font-size:0;border-radius:8px;cursor:grab;touch-action:none}
+    .drag:before{content:"";position:absolute;left:50%;top:calc(50% - 2.5px);width:36px;height:5px;margin-left:-18px;border-radius:3px;background:#7e8c73;opacity:.55}
+    /* Minimise and close as macOS traffic lights: a 14px light in a 22px target, glyphs on hover.
+       The glyphs are drawn, not typed: a font's − and × sit off the circle's centre. */
+    .chrome button:not(.drag){position:relative;width:22px;height:22px;padding:4px;border-radius:50%;background-clip:content-box;background-origin:content-box;background-image:radial-gradient(circle closest-side,transparent calc(100% - 1px),rgba(0,0,0,.16) 100%);font-size:0}
+    .chrome button:not(.drag):before,.chrome .close:after{content:"";position:absolute;left:7px;top:10px;width:8px;height:2px;border-radius:1px;background:currentColor;opacity:0;transition:opacity .15s}
+    .chrome .close:before{transform:rotate(45deg)}.chrome .close:after{transform:rotate(-45deg)}
+    /* Opaque glyph colours, so the ×'s crossing is not darker than its arms. */
+    .chrome .collapse{background-color:#febc2e;color:#8f5b00}.chrome .close{background-color:#ff5f57;color:#8d1b14}
+    .chrome:hover button:not(.drag):before,.chrome:hover .close:after,.chrome button:not(.drag):focus-visible:before,.chrome .close:focus-visible:after{opacity:1}
+    .shell.collapsed{width:auto;overflow:visible;border:0;background:none;box-shadow:none}
+    .collapsed .chrome,.collapsed .panel{display:none}
+    .handle{display:none}.collapsed .handle{display:block}
+    /* Translucent by opacity alone, not background blur. */
+    .handle{width:40px;height:40px;border-radius:50%;background:#294e3e;color:#fffdf4;font-size:20px;font-weight:500;line-height:40px;box-shadow:0 5px 25px #19352b30;pointer-events:auto;opacity:.65;transition:opacity .15s,transform .15s}
+    .handle:hover,.handle:focus-visible{opacity:1}.handle:active{transform:scale(.94)}
     ${guideCSS}
-    .preview{position:fixed;pointer-events:none;border:2px dashed #68875b;border-radius:5px;background:#78945315;display:none}.hint{position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:calc(100vw - 30px);padding:11px 18px;background:#294e3e;color:#fff;border-radius:10px;font:13px/1.5 system-ui;box-shadow:0 4px 20px #0002;display:none;text-align:center;pointer-events:none}
+    .preview{position:fixed;display:none;pointer-events:none;border:2px dashed #68875b;border-radius:5px;background:#78945315}
+    .hint{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:none;max-width:calc(100vw - 30px);padding:10px 18px;border-radius:18px;background:#294e3e;box-shadow:0 4px 20px #0002;color:#fff;font:500 13px/1.4 var(--font);text-align:center;-webkit-font-smoothing:antialiased;pointer-events:none}
   `;
   shadow.append(style);
   const guide = new Guide(shadow);
@@ -108,8 +129,42 @@ async function initialize() {
   }
   function guideRects(last = groupEnd()) { return tokens.slice(index, last + 1).flatMap(rects); }
   function isCursor() { return settings.mode === 'cursor'; }
+  let spanCache = { tokens, start: -1, end: -1, mean: 1 };
+  function meanSpan() {
+    if (spanCache.tokens !== tokens || spanCache.start !== start || spanCache.end !== end) {
+      const last = Math.min(end, tokens.length - 1);
+      let total = 0;
+      for (let i = start; i <= last; i++) total += sweepSpan(tokens[i].text);
+      spanCache = { tokens, start, end, mean: total / Math.max(1, last - start + 1) || 1 };
+    }
+    return spanCache.mean;
+  }
+  // A word's reading time, without any line hold. The cursor gives longer words more of it.
+  function timeFor(token: Token) { return durationFor(token, token.paragraphEnd, settings, isCursor() ? sweepSpan(token.text) / meanSpan() : 1); }
+  // One word's sweep: from its leading edge to the next word's (or to its own trailing
+  // edge at a line end). A word wrapped across lines has none.
+  function sweepSegment(i: number) {
+    const list = rects(tokens[i]);
+    if (!list.length || list.some(r => Math.abs(r.top - list[0].top) >= 4)) return undefined;
+    const left = Math.min(...list.map(r => r.left)), right = Math.max(...list.map(r => r.right));
+    const next = i < end ? rects(tokens[i + 1])[0] : undefined;
+    const joined = !!next && Math.abs(next.top - list[0].top) < 4 && next.left >= right;
+    const span = (joined ? next!.left : right) - left, time = timeFor(tokens[i]);
+    return span > 0 && time > 0 ? { speed: span / time, time, joined } : undefined;
+  }
+  // A linear sweep changes speed abruptly where a short word meets a long one or a pause.
+  // Blend the speed across each same-line boundary instead; every word still starts on time.
+  function sweepProgress(progress: number) {
+    const current = sweepSegment(index);
+    if (!current) return progress;
+    const before = index > start ? sweepSegment(index - 1) : undefined;
+    const after = current.joined ? sweepSegment(index + 1) : undefined;
+    const into = before?.joined ? blendedSlope(before.speed, before.time, current.speed, current.time) : current.speed;
+    const out = after ? blendedSlope(current.speed, current.time, after.speed, after.time) : current.speed;
+    return sweepEase(progress, into / current.speed, out / current.speed);
+  }
   function sweepCursor(progress: number, animate = !reduced.matches) {
-    guide.sweep(rects(tokens[index]), index < end ? rects(tokens[index + 1])[0] : undefined, reduced.matches ? 0 : progress, animate);
+    guide.sweep(rects(tokens[index]), index < end ? rects(tokens[index + 1])[0] : undefined, reduced.matches ? 0 : sweepProgress(progress), animate);
   }
   function wordProgress(time: number) { return Math.max(0, time - lineHold) / Math.max(1, wordDuration - lineHold); }
   function drawStatic() {
@@ -131,14 +186,15 @@ async function initialize() {
   function pause(reason = '') {
     epoch++;
     if (status === 'playing') guide.freeze();
-    if (status === 'playing' && !scrollTask) elapsed += Math.max(0, performance.now() - began);
+    // Never resume behind what the last frame drew.
+    if (status === 'playing' && !scrollTask) elapsed += Math.max(0, Math.max(performance.now(), lastFrame) - began);
     cancelAnimationFrame(raf); scrollTask = undefined;
     if (!status.startsWith('picking') && tokens.length && status !== 'finished') status = 'paused';
     if (reason) message = reason;
     publish();
   }
   function scrollerFor(element: Element): HTMLElement {
-    for (let p = element.parentElement; p && p !== document.body; p = p.parentElement) {
+    for (let p = element.parentElement; p && p !== document.documentElement; p = p.parentElement) {
       if (/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 2) return p;
     }
     return document.scrollingElement as HTMLElement;
@@ -169,9 +225,9 @@ async function initialize() {
     if (list.some(r => r.right >= bounds.left && r.left <= bounds.right && r.bottom >= bounds.top && r.top <= bounds.bottom)) {
       setCollapsed(true);
       const r = list[0];
-      const width = shell.getBoundingClientRect().width;
-      shell.style.left = r.left > innerWidth / 2 ? '12px' : `${Math.max(12, innerWidth - width - 12)}px`;
-      shell.style.right = 'auto'; shell.style.top = ''; shell.style.bottom = '12px';
+      const box = shell.getBoundingClientRect();
+      dodgedPosition = { x: r.left > innerWidth / 2 ? 12 : innerWidth - box.width - 12, y: innerHeight - box.height - 12 };
+      clampShell();
     }
   }
   function scrollToToken(token: Token, done: () => void): boolean {
@@ -218,11 +274,12 @@ async function initialize() {
     if (progress < 1) raf = requestAnimationFrame(animateScroll);
     else { scrollTask = undefined; elapsed = 0; task.done(); }
   }
-  function beginWord() {
+  function beginWord(at = performance.now()) {
     if (disposed || status !== 'playing') return;
     if (!tokens[index]?.range.startContainer.isConnected) { pause('The passage changed. Choose your start word again.'); return; }
     const token = tokens[index];
-    if (scrollToToken(token, beginWord)) return;
+    began = at; // A pause before timing starts must not bill the previous word.
+    if (scrollToToken(token, () => beginWord())) return;
     rectCache.clear(); geometryDirty = false;
     activeEnd = groupEnd();
     const list = guideRects(activeEnd);
@@ -231,8 +288,9 @@ async function initialize() {
     avoidToolbar(list);
     const previousLine = index > start ? rects(tokens[index - 1]).at(-1) : undefined;
     lineHold = previousLine && Math.abs(previousLine.top - list[0].top) >= 4 ? 120 : 0;
-    wordDuration = lineHold + tokens.slice(index, activeEnd + 1).reduce((total, t) => total + durationFor(t, t.paragraphEnd, settings), 0);
-    began = performance.now(); lastFrame = began;
+    wordDuration = lineHold + tokens.slice(index, activeEnd + 1).reduce((total, t) => total + timeFor(t), 0);
+    // Measuring above takes time; the word still starts when the previous one ended.
+    began = at; lastFrame = began;
     if (isCursor()) sweepCursor(wordProgress(elapsed));
     else guide.move(list, reduced.matches ? 0 : Math.min(travelDuration(wordDuration, false), Math.max(0, wordDuration - elapsed)));
     publish(false); raf = requestAnimationFrame(frame);
@@ -241,8 +299,10 @@ async function initialize() {
     if (status !== 'playing' || disposed) return;
     if (!chrome.runtime?.id) { dispose(); return; }
     if (document.hidden) { pause('Paused while this tab is hidden.'); return; }
-    if (location.href !== originalURL || !root?.isConnected) { dispose(); return; }
+    if (pageURL() !== originalURL || !root?.isConnected) { dispose(); return; }
     if (document.fullscreenElement || document.querySelector(':modal')) { pause('Paused while fullscreen or a dialog is open.'); return; }
+    // A frame that began before beginWord ran carries an earlier timestamp; time never runs backwards.
+    now = Math.max(now, lastFrame);
     // After a blocked main thread, preserve the unseen portion instead of catching up.
     if (now - lastFrame > 100) began += now - lastFrame;
     lastFrame = now;
@@ -255,7 +315,9 @@ async function initialize() {
     else if (needsLayout) guide.move(list);
     if (elapsed + now - began >= wordDuration) {
       if (activeEnd >= end) { index = end; status = 'finished'; elapsed = 0; message = 'Passage complete. Take a breath, or read it again.'; publish(); return; }
-      index = activeEnd + 1; elapsed = 0; scrollAttempts = 0; beginWord();
+      // Carry the part of a frame that ran past this word, or every word runs long.
+      const overshoot = Math.min(50, elapsed + now - began - wordDuration);
+      index = activeEnd + 1; elapsed = overshoot; scrollAttempts = 0; beginWord(now);
     } else raf = requestAnimationFrame(frame);
   }
   function play() {
@@ -268,7 +330,7 @@ async function initialize() {
     if (status === 'playing') return;
     if (status === 'finished') { index = start; elapsed = 0; }
     if (document.hidden) { pause('Return to this tab to resume.'); return; }
-    status = 'playing'; message = settings.natural ? 'Following your pace, with a breath at punctuation.' : 'Even word timing. Scrolling can add a short pause.';
+    status = 'playing'; message = settings.natural ? 'Following your pace, with a breath at punctuation.' : 'Steady pace, without punctuation pauses. Scrolling can add a short pause.';
     setCollapsed(true); epoch++; scrollAttempts = 0; beginWord();
   }
   function leavePicking() { preview.style.display = 'none'; hint.style.display = 'none'; pickingPreview = undefined; if (status.startsWith('picking')) status = tokens.length ? 'ready' : 'idle'; }
@@ -288,7 +350,7 @@ async function initialize() {
       case 'play': play(); break;
       case 'pause': pause('Paused. Resume whenever you are ready.'); break;
       case 'stop': pause(); leavePicking(); index = start; elapsed = 0; status = tokens.length ? 'ready' : 'idle'; message = 'Back at the beginning of your passage.'; drawStatic(); break;
-      case 'pick-start': if (!root) { const found = detectRoot(); if (found) chooseRoot(found); } pick(root ? 'picking-start' : 'picking-area'); break;
+      case 'pick-start': if (!root) { const found = detectRoot(); if (found) chooseRoot(found); } pick(tokens.length ? 'picking-start' : 'picking-area'); break;
       case 'pick-end': if (!tokens.length) { message = 'Choose a start word first.'; } else pick('picking-end'); break;
       case 'pick-area': pick('picking-area'); break;
       case 'step': pause(); leavePicking(); index = Math.max(start, Math.min(end, index + Math.sign(command.delta ?? 1))); elapsed = 0; drawStatic(); break;
@@ -308,12 +370,13 @@ async function initialize() {
     }
     publish(); return snapshot();
   }
-  function setCollapsed(value: boolean) { shell.classList.toggle('collapsed', value); clampShell(); }
+  function setCollapsed(value: boolean) { if (!value) dodgedPosition = undefined; shell.classList.toggle('collapsed', value); clampShell(); }
   function clampShell() {
-    if (!savedPosition) return;
+    const position = dodgedPosition ?? savedPosition;
+    if (!position) return;
     const r = shell.getBoundingClientRect();
-    shell.style.left = `${Math.max(12, Math.min(innerWidth - r.width - 12, savedPosition.x))}px`;
-    shell.style.top = `${Math.max(12, Math.min(innerHeight - r.height - 12, savedPosition.y))}px`;
+    shell.style.left = `${Math.max(12, Math.min(innerWidth - r.width - 12, position.x))}px`;
+    shell.style.top = `${Math.max(12, Math.min(innerHeight - r.height - 12, position.y))}px`;
     shell.style.right = 'auto'; shell.style.bottom = 'auto';
   }
   const listener = (msg: { channel?: string; command?: Command }, _sender: chrome.runtime.MessageSender, respond: (reply: Reply) => void) => {
@@ -344,16 +407,23 @@ async function initialize() {
       const old = [tokens[start], tokens[index], tokens[end]];
       const fresh = indexRoot(root);
       const mapped = old.map(t => t && fresh.find(n => n.text === t.text && n.range.startContainer === t.range.startContainer && n.range.startOffset === t.range.startOffset && n.range.endContainer === t.range.endContainer && n.range.endOffset === t.range.endOffset));
-      tokens = fresh; rectCache.clear();
-      if (mapped.every(Boolean)) { [start, index, end] = mapped.map(t => t!.id); status = 'paused'; message = 'Page updated. Your place is saved; press Resume.'; }
-      else { start = index = 0; end = Math.max(0, tokens.length - 1); status = 'ready'; message = 'The passage changed. Choose your start and end words again.'; }
+      tokens = fresh; rectCache.clear(); geometryRecovery.clear();
+      // Picking and a finished passage outlive a rebuild; only the positions move.
+      const picking = status.startsWith('picking');
+      if (mapped.every(Boolean)) {
+        [start, index, end] = mapped.map(t => t!.id);
+        if (status === 'paused') message = 'Page updated. Your place is saved; press Resume.';
+      } else {
+        start = index = 0; end = Math.max(0, tokens.length - 1);
+        if (!picking) { status = tokens.length ? 'ready' : 'idle'; message = tokens.length ? 'The passage changed. Choose your start and end words again.' : 'No readable prose here. Choose a different reading area.'; }
+      }
       elapsed = 0; drawStatic(); publish();
     }, 180);
   });
   const resizeObserver = new ResizeObserver(invalidate);
   const themeObserver = new MutationObserver(invalidate);
   const navigationObserver = new MutationObserver(() => {
-    if (location.href !== originalURL || (root && !root.isConnected)) dispose();
+    if (pageURL() !== originalURL || (root && !root.isConnected)) dispose();
   });
   navigationObserver.observe(document.documentElement, { childList: true, subtree: true });
   function observeRoot() {
@@ -377,13 +447,14 @@ async function initialize() {
       if (!dragging) return;
       const e = event as PointerEvent, dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
       if (!dragging.moved && Math.hypot(dx, dy) < 4) return;
-      dragging.moved = true; savedPosition = { x: dragging.left + dx, y: dragging.top + dy }; clampShell();
+      dragging.moved = true; dodgedPosition = undefined; savedPosition = { x: dragging.left + dx, y: dragging.top + dy }; clampShell();
     });
-    on(drag, 'pointerup', () => {
-      if (dragging?.moved) { draggedHandle = drag.classList.contains('handle'); void chrome.storage.local.set({ toolbarPosition: savedPosition }).catch(() => {}); }
+    const release = (event: Event) => {
+      if (dragging?.moved) { draggedHandle = event.type === 'pointerup' && drag.classList.contains('handle'); void chrome.storage.local.set({ toolbarPosition: savedPosition }).catch(() => {}); }
+      else draggedHandle = false;
       dragging = undefined;
-    });
-    on(drag, 'pointercancel', () => { dragging = undefined; draggedHandle = false; });
+    };
+    on(drag, 'pointerup', release); on(drag, 'pointercancel', release);
   }
   on(document, 'pointermove', event => {
     if (!status.startsWith('picking')) return;
@@ -403,7 +474,9 @@ async function initialize() {
       const e = event as MouseEvent;
       if (status === 'picking-area') {
         const target = (e.target as Element).closest<HTMLElement>('article,main,section,div,p,li');
-        if (target && readable(target, document.documentElement)) { leavePicking(); chooseRoot(target); pick('picking-start'); }
+        if (!target || !readable(target, document.documentElement)) return;
+        if (!indexRoot(target).length) { hint.textContent = 'No readable prose there. Choose a different area.'; return; }
+        leavePicking(); chooseRoot(target); pick('picking-start');
       } else {
         const token = tokenAtPoint(tokens, e.clientX, e.clientY);
         if (!token) return;
@@ -434,15 +507,18 @@ async function initialize() {
     const target = e.composedPath()[0] as Element;
     if (renderUI.isIntroOpen()) return;
     if (target instanceof Element && target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
-    if (e.key === 'Escape') { e.preventDefault(); pause(); leavePicking(); message = 'Paused. Press Space to resume.'; pageTour.advance('escape'); publish(); }
-    else if (e.code === 'Space' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (status === 'playing') { pause('Paused. Press Space to resume.'); pageTour.advance('space-pause'); } else { play(); if (snapshot().status === 'playing') pageTour.advance('space-play'); } }
+    // Leave the page's own controls their Space key. Links don't use Space, so they keep the shortcut.
+    const pageControl = target instanceof Element && !e.composedPath().includes(host) && target.closest('button,summary,video,audio,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"],[role="textbox"]');
+    if (e.key === 'Escape') {
+      if (status !== 'playing' && !status.startsWith('picking')) return; e.preventDefault(); pause(); leavePicking(); message = 'Paused. Press Space to resume.'; pageTour.advance('escape'); publish(); }
+    else if (e.code === 'Space' && !e.altKey && !e.ctrlKey && !e.metaKey && !pageControl) { e.preventDefault(); if (e.repeat) return; if (status === 'playing') { pause('Paused. Press Space to resume.'); pageTour.advance('space-pause'); } else { play(); if (snapshot().status === 'playing') pageTour.advance('space-play'); } }
     else if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); dispatch({ type: 'step', delta: e.key === 'ArrowLeft' ? -1 : 1 }); }
     else if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) manual(e);
   }, true);
   on(document, 'visibilitychange', () => { if (document.hidden && status === 'playing') pause('Paused while this tab is hidden.'); });
   on(window, 'resize', () => { invalidate(); clampShell(); });
   on(matchMedia('(prefers-color-scheme: dark)'), 'change', invalidate);
-  on(window, 'popstate', dispose); on(window, 'hashchange', dispose); on(window, 'pagehide', dispose);
+  on(window, 'popstate', () => { if (pageURL() !== originalURL) dispose(); }); on(window, 'pagehide', dispose);
   on(document, 'load', invalidate, true);
   on(document.fonts, 'loadingdone', invalidate);
   if (window.visualViewport) { on(window.visualViewport, 'resize', invalidate); on(window.visualViewport, 'scroll', invalidate); }

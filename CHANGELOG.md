@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+- On the Chrome Web Store, the popup now says WordGlide can’t run there, instead of Chrome’s “The extensions gallery cannot be scripted.”
+- The popup, panel, handle, hints and tutorial are restyled after Apple's design in WordGlide's original colors: the system font, capsule segmented controls, iOS-style switches and sliders, and yellow and red traffic-light minimise and close buttons. Controls, their order and their behaviour are unchanged; the reading guide's own colors are unchanged.
+- The cursor keeps an even speed: in Cursor mode longer words get proportionally more of the time (the passage still averages the set WPM), and speed is blended across word boundaries instead of stepping. Frame-to-frame speed changes dropped from 25% to 3% of the mean (95th percentile) in a measured run.
+- A dragged (saved) toolbar position now steps aside for the words being read, instead of snapping back over them.
+- Word timing carries each frame's overshoot, so playback holds the set WPM (it ran up to ~13% slow at 1000 WPM). Frame time never runs backwards on resume.
+- Picking survives page updates; choosing an area with no prose keeps area picking open.
+- Sentence pauses skip "e.g.", "U.S." and initials, and apply after numbers, "I." and ellipses.
+- Space on a focused page button activates it; Esc is left to the page unless reading or picking; held Space no longer repeats.
+- Hash-only URL changes (scrollspy, in-page anchors) no longer close the reader.
+- Auto color reads `oklch()`, `lab()` and other non-rgb backgrounds.
+- A clamped WPM entry shows the real speed; a cancelled drag still saves its position; a scrolling `<body>` is found.
+
+## 0.5.1
+
+- Keyboard shortcut to activate WordGlide on the current page: Alt+Shift+G (Option+Shift+G on Mac), changeable at chrome://extensions/shortcuts.
+- Extension name shortened to "WordGlide".
+- The speed − and + sit centered in their buttons.
+
 ## 0.5.0
 
 - Translucent, draggable circular logo in place of the WPM control pill.
@@ -7,7 +27,6 @@
 - Auto colors adapt to light/dark article surfaces; manual selections stay saved.
 - Top-centered tutorial teaches Space; Esc is optional.
 - 120ms settling pause on new lines.
-- Extension name shortened to "WordGlide".
 
 ## 0.4.0
 

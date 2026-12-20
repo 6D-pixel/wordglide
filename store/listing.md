@@ -58,7 +58,7 @@ Productivity → Workflow & Planning
     YOU CHOOSE THE PASSAGE
     Start at the top, or click any word. Set an end. If it grabs the wrong
     block, point it at the right one. Space plays and pauses, Esc pauses, and
-    the arrow keys step a word at a time.
+    Alt with the arrow keys steps a word at a time.
 
     IT GETS OUT OF THE WAY
     The on-page panel collapses to a small circle you can drag anywhere, or
@@ -138,6 +138,15 @@ fixture exists to prove the extension *excludes* things — it contains a
 paragraph reading "Never read this navigation", a block reading "excluded
 code", and one sentence repeated twenty-eight times. Right for a test, and it
 looks like a broken draft in a listing.
+
+## Promo tiles  (`store/promo/`, from `npm run promo`)
+
+- Small promo tile, 440×280: `small-440x280.png`
+- Marquee promo tile, 1400×560: `marquee-1400x560.png`
+
+Both are 24-bit PNGs with no alpha, which is what the dashboard asks for; the
+script refuses to finish if either is the wrong size or carries alpha. The
+marquee's right half is the real extension mid-sweep, not a drawing.
 
 ## Privacy policy URL
 

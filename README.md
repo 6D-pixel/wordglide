@@ -25,11 +25,11 @@ On first opening (or via **?**), choose **Use this page** for a top-centered on-
 - **Choose a different reading area** highlights the prose container under your mouse; click to choose it, then select your first word.
 - Choose **Cursor**, **Highlight**, or **Outline**. This is a visual guide; your real mouse remains available.
 - In Cursor mode, choose a **Hand** (default), **Dot**, or **Arrow**. Dot size is **1–30 px** (actual visible diameter); hand/arrow size is **12–40 px**. **Stroke** adjusts the hand/arrow or word outline.
-- **Hand, Dot, and Arrow** glide continuously across each word and the gap to the next. The dot adds a short fading trail. Cursor tips stay close to the text at every size. Highlight and outline ease into each word/group. Line returns reposition directly without a diagonal trail. System reduced-motion preferences disable travel and trails.
+- **Hand, Dot, and Arrow** glide continuously across each word and the gap to the next, at an even speed: in Cursor mode a longer word gets proportionally more of the time (the passage still averages your WPM), and the speed eases into and out of punctuation pauses instead of jumping. The dot adds a short fading trail. Cursor tips stay close to the text at every size. Highlight and outline ease into each word/group. Line returns reposition directly without a diagonal trail. System reduced-motion preferences disable travel and trails.
 - **Auto** (the default for unset preferences) uses dark green on light article backgrounds and pale green on dark backgrounds. Or choose **green, blue, purple, red, orange, or black**. Saved colors from older versions are preserved; select Auto to enable adaptation. Background images/gradients may need a manual color.
 - In Highlight mode, select **1–4 words per highlight**. Groups stop at line/paragraph boundaries and your selected end word. Each group receives the combined reading time of its words, so 250 WPM is still 250 words per minute, not 250 groups.
 - Adjust speed between **60 and 1,000 WPM**. Natural pauses add time at punctuation and paragraph ends. Scrolling and browser slowdowns can extend elapsed reading time; words are never deliberately skipped to catch up.
-- The toolbar collapses to a translucent circular WordGlide logo during playback. Click it to pause and expand; drag either the circle or the panel's dotted top bar to reposition it. Transparency uses simple opacity, not background blur. **Set start**, **Set end**, and **Area** choose the passage; **?** reopens the tutorial.
+- The toolbar collapses to a translucent circular WordGlide logo during playback. Click it to pause and expand; drag either the circle or the grabber at the top of the panel to reposition it. The circle's transparency uses simple opacity, not background blur. **Set start**, **Set end**, and **Area** choose the passage; **?** reopens the tutorial.
 - Turn off **Show page controls** in the extension popup to hide the panel and logo without stopping the reading guide. Restore them with the same switch. The tutorial temporarily shows controls when needed.
 - New lines get a **120 ms settling pause** before reading continues, without a diagonal sweep. This adds a little time beyond the base WPM.
 - **Pause** saves your place. **Stop** returns to the selected start. **×** removes the guide and ends the session.
@@ -97,7 +97,8 @@ That writes `wordglide-<version>.zip` with `manifest.json` at the archive root, 
 Then, at the [developer dashboard](https://chrome.google.com/webstore/devconsole) (one-time $5 registration):
 
 1. Upload the zip.
-2. Screenshots: 1280×800 or 640×400. Take them from `test-results/`.
+2. Screenshots: 1280×800 or 640×400. Upload the five in `store/screenshots/` from `npm run shots`, not the test fixture shots in `test-results/`.
+   Promo tiles: the small (440×280) and marquee (1400×560) tiles in `store/promo/` from `npm run promo`.
 3. Single purpose: a reading guide that moves a marker through the words of the page you are on, at a pace you set.
 4. Permission justifications — `activeTab` and `scripting`: the guide is injected into the current tab only when you click the toolbar button (`chrome.scripting.executeScript` in `background.ts`). There are no `content_scripts` and no host permissions. `storage`: your settings stay in the browser.
 5. Data usage: nothing is collected. The only outbound request in the codebase is `chrome.tabs.create` opening the walkthrough article, on an explicit button press.
