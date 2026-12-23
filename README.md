@@ -2,6 +2,8 @@
 
 A word-by-word reading guide for articles, GitHub READMEs and PDFs. The page stays in its original layout while a visual cursor, highlight, or outline moves through the passage at your chosen pace.
 
+![WordGlide demo: click a word and press Space, the dot glides through an article and auto-scrolls, a PDF in WordGlide's reader, and the speed going up](docs/demo.gif)
+
 ## Install in Chrome or Brave
 
 The ready-to-load extension is in `dist/` after building.
