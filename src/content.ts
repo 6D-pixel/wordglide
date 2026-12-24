@@ -5,6 +5,7 @@ import { mountControls } from './ui.ts';
 import { Guide, guideCSS } from './guide.ts';
 import { DarkPage, isOwnAttribute } from './dark.ts';
 import { PageTour } from './page-tour.ts';
+import { RatePrompt } from './rate.ts';
 import { StartPointer, pointerCSS } from './pointer.ts';
 
 type Runtime = { build: string; dispose: () => void; reveal: () => void };
@@ -90,6 +91,7 @@ async function initialize() {
   const dark = new DarkPage(host);
   const guide = new Guide(shadow, element => dark.color(element));
   const pointer = new StartPointer(shadow);
+  const rate = new RatePrompt(shadow);
   const preview = document.createElement('div'); preview.className = 'preview';
   const hint = document.createElement('div'); hint.className = 'hint'; hint.setAttribute('role', 'status');
   const shell = document.createElement('section'); shell.className = 'shell'; shell.setAttribute('aria-label', 'WordGlide controls');
@@ -106,6 +108,7 @@ async function initialize() {
     if (disposed) return;
     const state = snapshot(); renderUI(state);
     if (status !== 'ready') pointer.hide();
+    offerRating();
     shell.hidden = !settings.showControls && !pageTour.isActive();
     if (!shell.hidden) clampShell();
     const handle = shell.querySelector('.handle')!;
@@ -114,6 +117,15 @@ async function initialize() {
       lastBroadcast = performance.now();
       try { void chrome.runtime.sendMessage({ channel: 'wordglide-state', snapshot: state }).catch(() => { if (!chrome.runtime?.id) dispose(); }); } catch { dispose(); }
     }
+  }
+  // Ask only once reading has rested: changing a setting pauses and resumes in one go.
+  let restTimer = 0;
+  function offerRating() {
+    clearTimeout(restTimer);
+    if (status !== 'paused' && status !== 'finished') { rate.hide(); return; }
+    restTimer = window.setTimeout(() => {
+      if (!disposed && !document.hidden && settings.showControls && !pageTour.isActive() && !renderUI.isIntroOpen() && !document.querySelector(':modal')) rate.offer();
+    }, 700);
   }
   function invalidate() {
     geometryDirty = true; rectCache.clear();
@@ -391,6 +403,7 @@ async function initialize() {
     if (isCursor()) sweepCursor(wordProgress(elapsed + now - began));
     else if (needsLayout) guide.move(list);
     if (elapsed + now - began >= wordDuration) {
+      rate.read(activeEnd - index + 1);
       if (activeEnd >= end) { finish(); return; }
       // Carry the part of a frame that ran past this word, or every word runs long.
       const overshoot = Math.min(50, elapsed + now - began - wordDuration);
@@ -473,7 +486,7 @@ async function initialize() {
   };
   function dispose() {
     if (disposed) return;
-    disposed = true; epoch++; cancelAnimationFrame(raf); clearTimeout(rebuildTimer); abort.abort();
+    disposed = true; epoch++; cancelAnimationFrame(raf); clearTimeout(rebuildTimer); clearTimeout(restTimer); abort.abort();
     observer.disconnect(); navigationObserver.disconnect(); resizeObserver.disconnect(); themeObserver.disconnect();
     renderUI.dispose();
     guide.hide(); pointer.hide(); clearTimeout(themeTimer); dark.dispose();

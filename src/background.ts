@@ -83,6 +83,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }).catch(error => respond({ ok: false, error: String(error) }));
     return true;
   }
+  if (message?.type === 'open-review') {
+    // Fixed destination, on the reader's own click. The store id, not runtime.id: an unpacked build has another.
+    void chrome.tabs.create({ url: 'https://chromewebstore.google.com/detail/wordglide/ibghkeejkgpilefhjnddglhkbjcpggdd/reviews' });
+    return;
+  }
   if (message?.type === 'pdf-data') {
     // Only the extension's own reader page collects; each key is used once.
     if (!sender.url?.startsWith(readerPage())) return;

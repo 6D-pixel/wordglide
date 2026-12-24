@@ -94,3 +94,11 @@ export function isWebStore(url: string): boolean {
 export function plainError(message: string): string {
   return /gallery cannot be scripted/i.test(message) ? webStoreMessage : message;
 }
+
+// When to ask for a rating: on the 3rd use, then 10 uses after each time it was put off, three times at most.
+export type Rating = { uses: number; asked: number; askAt: number; done: boolean };
+export function nextRating(value: Partial<Rating> = {}): { rating: Rating; due: boolean } {
+  const count = (n: unknown, fallback: number) => typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+  const rating = { uses: count(value.uses, 0) + 1, asked: count(value.asked, 0), askAt: count(value.askAt, 3), done: value.done === true };
+  return { rating, due: !rating.done && rating.asked < 3 && rating.uses >= rating.askAt };
+}

@@ -128,7 +128,8 @@ scripting
 storage
 
     Your settings — speed, guide style, cursor shape, size, colour, natural
-    pauses, auto-scroll, dark page and panel position — are kept in the browser so they survive a restart. Session
+    pauses, auto-scroll, dark page and panel position — are kept in the browser so they survive a restart. So is
+    a local count of uses, which times a request for a rating. Session
     storage briefly holds one tab ID when you open the example article.
 
 ## Data usage
