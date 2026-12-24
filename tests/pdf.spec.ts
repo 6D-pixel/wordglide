@@ -188,3 +188,15 @@ test('dark page darkens the PDF pages themselves', async () => {
   await expect(page.locator('.page').first()).toHaveCSS('filter', 'none');
   await page.close();
 });
+
+test('a second PDF chosen while the first is loading replaces it', async () => {
+  const page = await context.newPage(); await page.goto(`chrome-extension://${extensionId}/reader.html`);
+  const long = makePdf(Array.from({ length: 3000 }, () => []));
+  await page.locator('#file').setInputFiles({ name: 'long.pdf', mimeType: 'application/pdf', buffer: long });
+  await page.waitForFunction(() => document.querySelector('#status')!.textContent!.startsWith('Reading page'));
+  await page.locator('#file').setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect(page.locator('[data-wordglide]')).toBeAttached(); await page.waitForTimeout(800);
+  await expect(page.locator('#pages')).toHaveCount(1); await expect(page.locator('#status')).toBeHidden();
+  await expect(page.locator('#title')).toHaveText('Field Notes on Attention');
+  await page.close();
+});

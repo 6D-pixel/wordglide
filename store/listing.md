@@ -114,7 +114,7 @@ activeTab
 
     The guide is drawn into the page you are reading. activeTab grants that
     access only for the tab you are on and only because you clicked the
-    toolbar button — the extension holds no standing access to any site.
+    toolbar button or pressed its shortcut — the extension holds no standing access to any site.
 
 scripting
 
@@ -133,13 +133,15 @@ storage
 
 ## Data usage
 
-Tick nothing collected, and certify:
+Google counts data handled only on the device, so WordGlide's reading of page
+text is disclosed in the privacy policy. Nothing is collected or transmitted to
+the developer. Read the form's wording for "Website content" before leaving it
+unticked, and certify the three limited-use statements.
 
-    This extension does not collect or transmit any user data. Its only
+    WordGlide reads the text of the page you open it on, inside the browser,
+    to place the guide. Nothing is saved or sent to the developer. Its only
     network requests fetch a PDF you asked it to open, from that PDF's own
-    address, so it can be displayed; nothing is sent anywhere. The only other
-    outbound action in the codebase is chrome.tabs.create opening the
-    walkthrough's example article in a new tab, and only when you press that
+    address. An example article opens in a new tab only when you press that
     button.
 
 ## Screenshots  (1280×800, `store/screenshots/`, from `npm run shots`)
@@ -170,10 +172,7 @@ marquee's right half is the real extension mid-sweep, not a drawing.
 
 ## Privacy policy URL
 
-Not required while nothing is collected. If the form asks, the product page
-carries the same statement:
-
-    https://speedreader-app.vercel.app/wordglide
+    https://github.com/6D-pixel/wordglide/blob/main/PRIVACY.md
 
 ---
 

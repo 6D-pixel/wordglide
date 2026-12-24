@@ -3,7 +3,7 @@ const expected: Action[] = ['selected', 'speed', 'space-play', 'space-pause', 's
 const instructions = [
   'Click a word in the article to set your start. If no article is detected, choose its reading area first.',
   'Change WPM in the controls. Higher numbers read faster.',
-  'Press Space to start. If a speed field is focused, press Tab to leave it first.',
+  'Press Space to start.',
   'Follow a few words, then press Space to pause.',
   'Press Space again to resume from your place.',
   'Done! Space pauses/resumes. Click the circular WordGlide logo for settings. Esc is an optional pause/cancel key. Manual scrolling also pauses reading.',

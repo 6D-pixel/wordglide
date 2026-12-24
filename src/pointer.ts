@@ -29,19 +29,18 @@ export class StartPointer {
     this.element.hidden = false;
     this.get('.pointer-label').innerHTML = 'Press <kbd>Space</kbd> to start reading';
     this.place(word, color);
-    const land = reducedMotion ? 0 : LAND;
+    this.get<HTMLElement>('.pointer-line').style.display = reducedMotion ? 'none' : '';
+    if (reducedMotion) return;
     const run = (selector: string, frames: Keyframe[], options: KeyframeAnimationOptions) => {
       this.animations.push(this.get(selector).animate(frames, { fill: 'both', ...options }));
     };
-    if (!reducedMotion) {
-      const draw = { delay: START, duration: DRAW, easing: 'cubic-bezier(.45,0,.2,1)' };
-      run('.pointer-line path', [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], draw);
-      run('.pointer-head', [{ offsetDistance: '0%' }, { offsetDistance: '100%' }], draw);
-      run('.pointer-ring', [{ opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1 }], { delay: land, duration: 300, easing: 'ease-out' });
-      run('.pointer-label', [{ opacity: 0 }, { opacity: 1 }], { delay: land + 100, duration: 250 });
-    }
+    const draw = { delay: START, duration: DRAW, easing: 'cubic-bezier(.45,0,.2,1)' };
+    run('.pointer-line path', [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], draw);
+    run('.pointer-head', [{ offsetDistance: '0%' }, { offsetDistance: '100%' }], draw);
+    run('.pointer-ring', [{ opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1 }], { delay: LAND, duration: 300, easing: 'ease-out' });
+    run('.pointer-label', [{ opacity: 0 }, { opacity: 1 }], { delay: LAND + 100, duration: 250 });
     // The line would cross the text being read, so it goes once it has made its point.
-    run('.pointer-line', [{ opacity: 1 }, { opacity: 0 }], { delay: land + HOLD, duration: reducedMotion ? 0 : 500 });
+    run('.pointer-line', [{ opacity: 1 }, { opacity: 0 }], { delay: LAND + HOLD, duration: 500 });
   }
 
   // Follows the word when the page scrolls or reflows.

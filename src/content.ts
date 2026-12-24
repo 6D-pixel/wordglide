@@ -1,9 +1,9 @@
 import css from '../styles.css';
 import { defaults, sanitizeSettings, durationFor, sweepSpan, blendedSlope, sweepEase, travelDuration, scrollDuration, scrollEase, type Settings, type Status, type Command, type Snapshot, type Reply } from './core.ts';
-import { detectRoot, indexRoot, rectangles, tokenAtPoint, readable, type Token } from './text.ts';
+import { detectRoot, indexRoot, rectangles, tokenAtPoint, readable, type Block, type Token } from './text.ts';
 import { mountControls } from './ui.ts';
 import { Guide, guideCSS } from './guide.ts';
-import { DarkPage } from './dark.ts';
+import { DarkPage, isOwnAttribute } from './dark.ts';
 import { PageTour } from './page-tour.ts';
 import { StartPointer, pointerCSS } from './pointer.ts';
 
@@ -24,6 +24,8 @@ async function initialize() {
   let status: Status = 'idle';
   let index = 0, start = 0, end = 0;
   let activeEnd = 0;
+  let endPicked = false; // Otherwise the end is wherever the page's text ends.
+  let pointing = 0;
   let message = '';
   let disposed = false;
   let ready!: () => void;
@@ -38,7 +40,7 @@ async function initialize() {
   let lastBroadcast = 0;
   let rebuildTimer = 0;
   let scrollTask: { scroller: HTMLElement; target: number; expected: number; from: number; began: number; lastFrame?: number; duration: number; done: () => void; epoch: number } | undefined;
-  const geometryRecovery = new Set<number>();
+  const geometryRecovery = new Set<Block>();
   let lastOwnedScroll: { scroller: HTMLElement; position: number; at: number } | undefined;
   let scrollAttempts = 0;
   let savedPosition: { x: number; y: number } | undefined;
@@ -182,44 +184,48 @@ async function initialize() {
     if (word) pointer.place(word, guide.currentColor());
   }
   // Where reading starts when nothing was picked: the title, skipping a breadcrumb or label
-  // above it; or, if the reader has scrolled past that, the next paragraph from the top of the view.
+  // above it; or, if the reader has scrolled past that, the next paragraph from the top of
+  // the view (the last one, from below the text).
   function chooseOpening() {
-    start = index = 0; end = Math.max(0, tokens.length - 1);
+    start = index = 0; end = Math.max(0, tokens.length - 1); endPicked = false;
     if (!tokens.length) return;
     const title = tokens.find(t => t.block.element.closest('h1'));
-    if (title && title.id < Math.max(40, tokens.length * .1) && rects(title).length) start = index = title.id;
+    if (title && title.id < Math.max(40, tokens.length * .1) && rects(title)[0]?.right > 0) start = index = title.id;
     const first = rects(tokens[start])[0];
     if (!first) return;
     const bounds = viewport(tokens[start]);
     if (first.bottom > bounds.top) return;
-    let block = tokens[start].block;
+    let block = tokens[start].block, last = tokens[start];
     for (const token of tokens.slice(start)) {
       if (token.block === block) continue;
       block = token.block;
       const r = rects(token)[0];
-      if (r && r.top >= bounds.top) { index = token.id; return; }
+      if (r) last = token;
+      if (r && r.top >= bounds.top) break;
     }
+    start = index = last.id;
   }
   // Draw the reader's eye to the start word. Only Space is left to press.
   async function pointToStart() {
-    const token = tokens[index];
+    const token = tokens[index], run = ++pointing;
     if (!token || status !== 'ready') return;
     const r = rects(token)[0], bounds = viewport(token);
     if (r && settings.autoScroll && (r.top < bounds.top || r.bottom > bounds.bottom)) {
       const { scroller } = bounds, from = scroller.scrollTop;
-      const distance = r.top - bounds.top - (bounds.bottom - bounds.top) * .3;
+      const wantedTop = from + r.top - bounds.top - (bounds.bottom - bounds.top) * .3;
+      const distance = Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, wantedTop)) - from;
       const duration = reduced.matches ? 0 : scrollDuration(distance), began = performance.now();
       // Written frame by frame, like playback's own scrolling, so Space or the reader's
       // own scrolling can take over at any point.
-      for (let progress = 0; progress < 1;) {
+      for (let progress = Math.abs(distance) < 1 ? 1 : 0; progress < 1;) {
         const now = await new Promise<number>(requestAnimationFrame);
-        if (disposed || status !== 'ready' || (progress && Math.abs(scroller.scrollTop - lastOwnedScroll!.position) > 3)) break;
+        if (disposed || run !== pointing || status !== 'ready' || (progress && Math.abs(scroller.scrollTop - lastOwnedScroll!.position) > 3)) return;
         progress = duration ? Math.min(1, Math.max(.001, (now - began) / duration)) : 1;
         scroller.scrollTo({ top: from + distance * scrollEase(progress), behavior: 'instant' });
         lastOwnedScroll = { scroller, position: scroller.scrollTop, at: now };
       }
     }
-    if (disposed || status !== 'ready' || !tokens[index]) return;
+    if (disposed || run !== pointing || status !== 'ready' || !tokens[index]) return;
     rectCache.clear();
     const list = rects(tokens[index]);
     if (!list.length) return;
@@ -230,13 +236,13 @@ async function initialize() {
   // Judge the page by the text's own surface, sampled along it, not by its header.
   function applyDark() {
     const samples = [.25, .5, .75].flatMap(at => tokens[Math.floor(tokens.length * at)]?.block.element ?? []);
-    dark.apply(settings.darkPage, samples.length ? samples : [root ?? document.body]);
+    dark.apply(settings.darkPage, samples.length ? samples : [root ?? document.body ?? document.documentElement]);
   }
   function chooseRoot(next: HTMLElement, useSelection = false) {
     pause(); root = next; tokens = indexRoot(next); geometryRecovery.clear(); rectCache.clear(); chooseOpening();
     if (useSelection && selected) {
       const inside = tokens.filter(t => t.range.compareBoundaryPoints(Range.END_TO_START, selected) < 0 && t.range.compareBoundaryPoints(Range.START_TO_END, selected) > 0);
-      if (inside.length) { start = index = inside[0].id; end = inside.at(-1)!.id; }
+      if (inside.length) { start = index = inside[0].id; end = inside.at(-1)!.id; endPicked = true; }
     }
     status = tokens.length ? 'ready' : 'idle';
     message = tokens.length ? 'The page is selected. Press Space to start, or Set start to pick another word.' : 'No readable prose here. Choose a different reading area.';
@@ -253,7 +259,10 @@ async function initialize() {
     publish();
   }
   function scrollerFor(element: Element): HTMLElement {
+    // Unless <html> has its own overflow, <body>'s belongs to the window.
+    const page = getComputedStyle(document.documentElement), bodyIsWindow = page.overflowX === 'visible' && page.overflowY === 'visible';
     for (let p = element.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      if (p === document.body && bodyIsWindow) break;
       if (/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 2) return p;
     }
     return document.scrollingElement as HTMLElement;
@@ -291,8 +300,8 @@ async function initialize() {
   }
   function scrollToToken(token: Token, done: () => void): boolean {
     let list = rects(token);
-    if (!list.length && settings.autoScroll && !geometryRecovery.has(token.id)) {
-      geometryRecovery.add(token.id);
+    if (!list.length && settings.autoScroll && !geometryRecovery.has(token.block)) {
+      geometryRecovery.add(token.block);
       // Bringing the block near the viewport lets content-visibility render lazily.
       const blockRect = token.block.element.getBoundingClientRect();
       if (blockRect.height > 0) list = [blockRect];
@@ -336,6 +345,14 @@ async function initialize() {
   function beginWord(at = performance.now()) {
     if (disposed || status !== 'playing') return;
     if (!tokens[index]?.range.startContainer.isConnected) { pause('The passage changed. Choose your start word again.'); return; }
+    // Text the browser is not drawing (an unused slot, a collapsed part) has nowhere to point at.
+    // A block outside the view may only be waiting to be scrolled to.
+    while (!rects(tokens[index]).length) {
+      const box = tokens[index].block.element.getBoundingClientRect();
+      if (box.height > 0 && (box.bottom <= 0 || box.top >= innerHeight)) break;
+      if (index >= end) { finish(); return; }
+      index++; elapsed = 0;
+    }
     const token = tokens[index];
     began = at; // A pause before timing starts must not bill the previous word.
     if (scrollToToken(token, () => beginWord())) return;
@@ -354,6 +371,7 @@ async function initialize() {
     else guide.move(list, reduced.matches ? 0 : Math.min(travelDuration(wordDuration, false), Math.max(0, wordDuration - elapsed)));
     publish(false); raf = requestAnimationFrame(frame);
   }
+  function finish() { index = end; status = 'finished'; elapsed = 0; message = 'Passage complete. Take a breath, or read it again.'; publish(); }
   function frame(now: number) {
     if (status !== 'playing' || disposed) return;
     if (!chrome.runtime?.id) { dispose(); return; }
@@ -373,7 +391,7 @@ async function initialize() {
     if (isCursor()) sweepCursor(wordProgress(elapsed + now - began));
     else if (needsLayout) guide.move(list);
     if (elapsed + now - began >= wordDuration) {
-      if (activeEnd >= end) { index = end; status = 'finished'; elapsed = 0; message = 'Passage complete. Take a breath, or read it again.'; publish(); return; }
+      if (activeEnd >= end) { finish(); return; }
       // Carry the part of a frame that ran past this word, or every word runs long.
       const overshoot = Math.min(50, elapsed + now - began - wordDuration);
       index = activeEnd + 1; elapsed = overshoot; scrollAttempts = 0; beginWord(now);
@@ -390,7 +408,7 @@ async function initialize() {
     if (status === 'finished') { index = start; elapsed = 0; }
     if (document.hidden) { pause('Return to this tab to resume.'); return; }
     status = 'playing'; message = settings.natural ? 'Following your pace, with a breath at punctuation.' : 'Steady pace, without punctuation pauses. Scrolling can add a short pause.';
-    setCollapsed(true); epoch++; scrollAttempts = 0; beginWord();
+    setCollapsed(true); epoch++; scrollAttempts = 0; publish(); beginWord();
   }
   function leavePicking() { preview.style.display = 'none'; hint.style.display = 'none'; pickingPreview = undefined; if (status.startsWith('picking')) status = tokens.length ? 'ready' : 'idle'; }
   function pick(next: Status) {
@@ -417,7 +435,7 @@ async function initialize() {
         const playing = status === 'playing';
         if (playing) pause();
         settings = sanitizeSettings({ ...settings, ...command.settings });
-        void chrome.storage.local.set({ settings }).catch(() => {});
+        saveSettings(command.settings);
         guide.configure(settings);
         if (settings.darkPage !== previous.darkPage) applyDark();
         if (settings.mode !== previous.mode || settings.groupSize !== previous.groupSize) elapsed = 0;
@@ -429,10 +447,18 @@ async function initialize() {
     }
     publish(); return snapshot();
   }
+  // Save only what changed: another tab may have saved other settings since this one started.
+  let saving: Promise<unknown> = Promise.resolve();
+  function saveSettings(change: Partial<Settings> = {}) {
+    saving = saving.then(async () => {
+      const stored = await chrome.storage.local.get('settings') as { settings?: Partial<Settings> };
+      await chrome.storage.local.set({ settings: sanitizeSettings({ ...stored.settings, ...change }) });
+    }).catch(() => {});
+  }
   function setCollapsed(value: boolean) { if (!value) dodgedPosition = undefined; shell.classList.toggle('collapsed', value); clampShell(); }
   function clampShell() {
     const position = dodgedPosition ?? savedPosition;
-    if (!position) return;
+    if (!position) { for (const side of ['left', 'top', 'right', 'bottom'] as const) shell.style[side] = ''; return; }
     const r = shell.getBoundingClientRect();
     shell.style.left = `${Math.max(12, Math.min(innerWidth - r.width - 12, position.x))}px`;
     shell.style.top = `${Math.max(12, Math.min(innerHeight - r.height - 12, position.y))}px`;
@@ -463,25 +489,30 @@ async function initialize() {
     if (status === 'playing') pause('The passage changed. Checking your position…');
     rebuildTimer = window.setTimeout(() => {
       if (!root?.isConnected) { dispose(); return; }
-      const old = [tokens[start], tokens[index], tokens[end]];
       const fresh = indexRoot(root);
-      const mapped = old.map(t => t && fresh.find(n => n.text === t.text && n.range.startContainer === t.range.startContainer && n.range.startOffset === t.range.startOffset && n.range.endContainer === t.range.endContainer && n.range.endOffset === t.range.endOffset));
+      const find = (t?: Token) => t && fresh.find(n => n.text === t.text && n.range.startContainer === t.range.startContainer && n.range.startOffset === t.range.startOffset && n.range.endContainer === t.range.endContainer && n.range.endOffset === t.range.endOffset);
+      const [first, now, last] = [tokens[start], tokens[index], tokens[end]].map(find);
       tokens = fresh; rectCache.clear(); geometryRecovery.clear();
       // Picking and a finished passage outlive a rebuild; only the positions move.
       const picking = status.startsWith('picking');
-      if (mapped.every(Boolean)) {
-        [start, index, end] = mapped.map(t => t!.id);
+      if (now) {
+        index = now.id; start = Math.min(index, first?.id ?? index);
+        endPicked &&= !!last;
+        end = endPicked ? Math.max(index, last!.id) : tokens.length - 1;
+        // More of the article arrived after its last word was read.
+        if (status === 'finished' && index < end) { index++; status = 'paused'; }
         if (status === 'paused') message = 'Page updated. Your place is saved; press Resume.';
       } else {
         chooseOpening();
-        if (!picking) { status = tokens.length ? 'ready' : 'idle'; message = tokens.length ? 'The passage changed. Choose your start and end words again.' : 'No readable prose here. Choose a different reading area.'; }
+        if (!picking) { status = tokens.length ? 'ready' : 'idle'; message = tokens.length ? 'The passage changed. Press Space to start, or Set start to pick another word.' : 'No readable prose here. Choose a different reading area.'; }
       }
       elapsed = 0; drawStatic(); publish();
     }, 180);
   });
   // The page may have switched its own theme. Settle first: some pages touch these attributes on every scroll.
   let themeTimer = 0;
-  function themeChanged() {
+  function themeChanged(records?: MutationRecord[] | Event) {
+    if (Array.isArray(records) && records.every(r => isOwnAttribute(r.attributeName))) return;
     invalidate(); clearTimeout(themeTimer);
     themeTimer = window.setTimeout(() => { if (!disposed) { applyDark(); invalidate(); publish(); } }, 200);
   }
@@ -494,9 +525,12 @@ async function initialize() {
   function observeRoot() {
     observer.disconnect(); resizeObserver.disconnect(); themeObserver.disconnect();
     if (root) { observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] }); resizeObserver.observe(root); }
-    for (let ancestor = root?.parentElement; ancestor; ancestor = ancestor.parentElement) themeObserver.observe(ancestor, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-color-mode'] });
+    // Sites name their theme attribute as they like, so watch them all.
+    for (let el: HTMLElement | null = root; el; el = el.parentElement) themeObserver.observe(el, { attributes: true });
   }
   on(document, 'wordglide:dispose', dispose);
+  // The page can reach into an open shadow root. Its scripted clicks are not the reader's.
+  for (const el of shadow.children) on(el, 'click', event => { if (!event.isTrusted) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
   on(shell.querySelector('.collapse')!, 'click', () => setCollapsed(true));
   let draggedHandle = false;
   on(shell.querySelector('.handle')!, 'click', () => { if (draggedHandle) { draggedHandle = false; return; } if (status === 'playing') pause('Paused while you adjust your controls.'); setCollapsed(false); });
@@ -546,8 +580,8 @@ async function initialize() {
         const token = tokenAtPoint(tokens, e.clientX, e.clientY);
         if (!token) return;
         if (status === 'picking-end' && token.id < start) { hint.textContent = 'Choose an end word after your start word.'; return; }
-        if (status === 'picking-start') { start = index = token.id; if (end < start) end = tokens.length - 1; }
-        else { end = token.id; index = start; }
+        if (status === 'picking-start') { start = index = token.id; if (end < start) { end = tokens.length - 1; endPicked = false; } }
+        else { end = token.id; endPicked = true; index = start; }
         elapsed = 0; leavePicking(); status = 'ready'; message = 'Passage selected. Press Play when you are ready.'; setCollapsed(false); drawStatic(); publish();
         pageTour.advance('selected');
       }
@@ -568,11 +602,21 @@ async function initialize() {
     if (status === 'playing' && !own && !recent) pause('Paused because the page moved.');
     if (status !== 'playing') drawStatic();
   }, true);
+  // Whether the keyboard, not the mouse, put the focus where it is. (:focus-visible also matches after some clicks.)
+  let tabbed = false;
+  on(document, 'pointerdown', () => { tabbed = false; }, true);
   on(document, 'keydown', event => {
     const e = event as KeyboardEvent;
+    if (e.key === 'Tab') tabbed = true;
     const target = e.composedPath()[0] as Element;
     if (renderUI.isIntroOpen()) return;
-    if (target instanceof Element && target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
+    // In WordGlide's own controls, Space presses what the keyboard has focused. After a mouse
+    // click, or in the speed field, where a space means nothing, it still plays.
+    const own = target instanceof HTMLElement && e.composedPath().includes(host);
+    if (own && e.code === 'Space') {
+      if (target.matches('input[type=number]')) target.blur();
+      else if (target.matches('button,input,select') && tabbed) return;
+    } else if (target instanceof Element && target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
     // Leave the page's own controls their Space key. Links don't use Space, so they keep the shortcut.
     const pageControl = target instanceof Element && !e.composedPath().includes(host) && target.closest('button,summary,video,audio,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"],[role="textbox"]');
     if (e.key === 'Escape') {
@@ -585,6 +629,7 @@ async function initialize() {
   on(window, 'resize', () => { invalidate(); clampShell(); });
   on(matchMedia('(prefers-color-scheme: dark)'), 'change', themeChanged);
   on(window, 'popstate', () => { if (pageURL() !== originalURL) dispose(); }); on(window, 'pagehide', dispose);
+  on(document, 'transitionend', event => { if ((event as TransitionEvent).propertyName === 'background-color' && root && (event.target as Node).contains(root)) themeChanged(); }, true);
   on(document, 'load', invalidate, true);
   on(document.fonts, 'loadingdone', invalidate);
   if (window.visualViewport) { on(window.visualViewport, 'resize', invalidate); on(window.visualViewport, 'scroll', invalidate); }

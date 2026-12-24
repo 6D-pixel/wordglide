@@ -7,12 +7,19 @@ const pdfData = new Map<string, string>();
 
 // Runs inside the PDF's tab, on the PDF's own origin, so the fetch carries the page's
 // cookies and needs no host permission. Returns base64, which survives the message.
-async function readPdf(): Promise<{ pdf: boolean; data?: string }> {
-  if (document.contentType !== 'application/pdf') return { pdf: false };
+type Probe = { pdf: boolean; data?: string; tooLarge?: boolean; html?: boolean };
+async function readPdf(): Promise<Probe> {
+  if (document.contentType !== 'application/pdf') {
+    // Give a page that is still arriving a moment, but never wait for its slowest script.
+    if (document.readyState === 'loading') await new Promise<void>(resolve => { document.addEventListener('DOMContentLoaded', () => resolve(), { once: true }); setTimeout(resolve, 2000); });
+    return { pdf: false, html: document.documentElement instanceof HTMLElement && !!document.body };
+  }
   try {
     const response = await fetch(location.href, { credentials: 'include', cache: 'force-cache' });
     if (!response.ok) return { pdf: true };
     const blob = await response.blob();
+    // Chrome drops messages over 64 MiB, and base64 adds a third.
+    if (blob.size > 47_000_000) return { pdf: true, tooLarge: true };
     const data = await new Promise<string | undefined>(resolve => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result).split(',')[1]);
@@ -23,13 +30,14 @@ async function readPdf(): Promise<{ pdf: boolean; data?: string }> {
   } catch { return { pdf: true }; }
 }
 
-async function openReader(tabId: number, url: string, data?: string): Promise<Activation> {
+async function openReader(tabId: number, url: string, { data, tooLarge }: Partial<Probe> = {}): Promise<Activation> {
   let query = `?file=${encodeURIComponent(url)}`;
   if (data) {
     const key = crypto.randomUUID();
     pdfData.set(key, data); query += `&key=${key}`;
     setTimeout(() => pdfData.delete(key), 5 * 60_000);
   }
+  if (tooLarge) query += '&large=1';
   await chrome.tabs.update(tabId, { url: readerPage() + query });
   return { ok: true, tabId, reader: true };
 }
@@ -43,21 +51,22 @@ async function activateTab(): Promise<Activation> {
   if (!url || url.startsWith(readerPage())) {
     // The reader page runs its own reading runtime once a PDF is open.
     try { await chrome.tabs.sendMessage(tab.id, { channel: 'wordglide', command: { type: 'snapshot' } }); }
-    catch { throw new Error('Open a PDF in the WordGlide reader first.'); }
+    catch { throw new Error('WordGlide can’t run on this page. Open an article or a PDF.'); }
     return { ok: true, tabId: tab.id };
   }
   if (url.startsWith('file:') && /\.pdf$/i.test(new URL(url).pathname)) return openReader(tab.id, url);
   if (!/^https?:/.test(url)) throw new Error('Open an article, README or PDF on a regular website to begin. Browser pages are not supported.');
   if (isWebStore(url)) throw new Error(webStoreMessage);
-  let probe: { pdf: boolean; data?: string } | undefined;
-  try { [{ result: probe }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPdf }); }
+  let probe: Probe | undefined;
+  try { [{ result: probe }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPdf, injectImmediately: true }); }
   catch (error) {
     // A PDF tab that can't be scripted still opens in the reader by its address.
     if (/\.pdf$/i.test(new URL(url).pathname)) return openReader(tab.id, url);
     throw error;
   }
-  if (probe?.pdf) return openReader(tab.id, url, probe.data);
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+  if (probe?.pdf) return openReader(tab.id, url, probe);
+  if (!probe?.html) throw new Error('There is no article on this page. Open a web page or a PDF.');
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'], injectImmediately: true });
   const pending = await chrome.storage.session.get('tutorialTab');
   if (pending.tutorialTab === tab.id) {
     await chrome.tabs.sendMessage(tab.id, { channel: 'wordglide', command: { type: 'tour-start' } });
