@@ -4,7 +4,7 @@ let tabId: number | undefined;
 let viewedTabId: number | undefined;
 const error = document.querySelector<HTMLElement>('#error')!;
 const update = mountControls(document.querySelector('#controls')!, command => void send(command), () => { if (tabId) void send({ type: 'pause' }); });
-const showSettings = (settings: Settings) => update({ status: 'idle', settings, index: 0, start: 0, end: 0, count: 0, word: '', message: 'Open an article or a PDF to start reading.', title: '' });
+const showSettings = (settings: Settings) => update({ status: 'idle', settings, index: 0, start: 0, end: 0, count: 0, word: '', message: 'Open an article or a PDF to start reading.', title: '', pageIsDark: false });
 showSettings(defaults);
 const showControls = () => document.body.classList.remove('activating');
 async function activate() {

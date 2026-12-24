@@ -26,7 +26,7 @@ Productivity → Workflow & Planning
 ## Detailed description
 
     WordGlide moves a guide through the words of the page you are already on,
-    at a pace you set. Nothing is extracted and nothing is re-rendered: the
+    at a pace you set. Nothing is extracted or rearranged: the
     layout, the images, the links and the code stay exactly where the author
     put them. Only your attention moves.
 
@@ -36,8 +36,9 @@ Productivity → Workflow & Planning
     THREE GUIDE STYLES
     · Cursor — a marker under the line, sweeping the whole word and the gap
       after it
-    · Highlight — the word lit behind, one to four words at a time
-    · Outline — the word ringed, for dense or technical text
+    · Highlight — words lit behind, in six colours
+    · Outline — words ringed, for dense or technical text
+    Highlight and Outline can cover one to four words at a time.
 
     THE CURSOR, YOUR WAY
     Hand, dot or arrow. Size and stroke to taste. The dot leaves a short
@@ -47,6 +48,11 @@ Productivity → Workflow & Planning
     Auto senses the article's own background and picks a dark or a pale green
     to suit it, so the guide stays visible on a light page and on a dark one.
     Or choose green, blue, purple, red, orange or black yourself.
+
+    DARK PAGE
+    One switch shows a light article or PDF in dark colours. Pictures keep
+    theirs, a page that is already dark is left alone, and closing WordGlide
+    puts the page back.
 
     PACE
     60 to 1000 words per minute. Natural pauses give a comma a longer beat
@@ -67,8 +73,7 @@ Productivity → Workflow & Planning
     they are, with the guide moving over their words. Running headers, page
     numbers and figure labels are skipped, words hyphenated across lines are
     joined, and sentences carry across page breaks. Local PDFs open through a
-    file picker. The area around the pages can go dark; the pages stay as
-    printed. Scanned PDFs, which hold pictures of text rather than text, are
+    file picker. The pages, or only the area around them, can go dark. Scanned PDFs, which hold pictures of text rather than text, are
     detected and reported.
 
     IT GETS OUT OF THE WAY
@@ -123,7 +128,7 @@ scripting
 storage
 
     Your settings — speed, guide style, cursor shape, size, colour, natural
-    pauses, auto-scroll and panel position — are kept in the browser so they survive a restart. Session
+    pauses, auto-scroll, dark page and panel position — are kept in the browser so they survive a restart. Session
     storage briefly holds one tab ID when you open the example article.
 
 ## Data usage
@@ -145,7 +150,7 @@ halves of the pitch: the guide on the words, and the controls you can reach.
 1. `1-reading.png`          the guide under a line, panel open
 2. `2-dot-trail.png`        the dot at 550 wpm with its trail behind it
 3. `3-highlight-group.png`  highlight mode over three words at once
-4. `4-dark-article.png`     the same guide picking its own colour on a dark page
+4. `4-dark-article.png`     Dark page on: a light article shown dark
 5. `5-press-space.png`      the opening: a line to the first word, waiting for Space
 
 NOT the shots in `test-results/`. Those come from the browser tests, whose

@@ -1,5 +1,4 @@
-import { defaults, palette, type CursorShape, type Settings } from './core.ts';
-import { surfaceColor } from './theme.ts';
+import { defaults, highlights, palette, type CursorShape, type Settings } from './core.ts';
 
 // Fixed viewBoxes preserve the proportions at every user-selected size.
 export function cursorIcon(shape: CursorShape): string {
@@ -13,7 +12,7 @@ export const guideCSS = `
   .guide,.fragment{position:fixed;left:0;top:0;pointer-events:none;box-sizing:border-box;will-change:transform;}
   .marker{display:none;color:#386c46;filter:drop-shadow(0 1px 1px #193b3826)}
   .marker svg{width:100%;height:100%;display:block;overflow:visible}
-  .fragment{border-radius:4px;background:#edc96155;will-change:transform,width;height:auto}
+  .fragment{border-radius:4px;will-change:transform,width;height:auto}
   .fragment.outline{background:transparent;border:var(--guide-stroke,2px) solid #5d8150}
   .trail-dot{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;opacity:0}
 `;
@@ -30,7 +29,7 @@ export class Guide {
   private visible = false;
   private color = '#386c46';
 
-  constructor(shadow: ShadowRoot) {
+  constructor(shadow: ShadowRoot, private surfaceColor: (element: Element) => string) {
     this.marker.className = 'guide marker';
     this.marker.setAttribute('aria-hidden', 'true');
     this.fragments.setAttribute('aria-hidden', 'true');
@@ -57,7 +56,7 @@ export class Guide {
   currentColor() { return this.color; }
 
   setSurface(element: Element) {
-    this.color = this.settings.color === 'auto' ? surfaceColor(element) : palette[this.settings.color];
+    this.color = this.settings.color === 'auto' ? this.surfaceColor(element) : palette[this.settings.color];
     this.marker.style.color = this.color;
     for (const fragment of this.fragments.children) (fragment as HTMLElement).style.borderColor = this.color;
   }
@@ -95,6 +94,7 @@ export class Guide {
         const el = (this.fragments.children[i] ?? this.fragments.appendChild(document.createElement('div'))) as HTMLElement;
         el.className = `fragment ${this.settings.mode === 'outline' ? 'outline' : ''}`;
         el.style.borderColor = this.color;
+        el.style.backgroundColor = this.settings.mode === 'highlight' ? `${highlights[this.settings.highlightColor]}55` : '';
         el.style.transition = transition;
         el.style.transform = `translate3d(${r.left - 2}px,${r.top - 1}px,0)`;
         el.style.width = `${r.width + 4}px`;

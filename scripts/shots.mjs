@@ -58,23 +58,23 @@ const ARTICLE = `
     for. A reading tool that strips them out has solved the wrong half of the problem.</p>
 `;
 
-const page = (dark) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>The cost of a wandering eye — Field Notes</title>
 <style>
-  :root { color-scheme: ${dark ? 'dark' : 'light'} }
+  :root { color-scheme: light }
   body { margin: 0; font-family: Georgia, 'Iowan Old Style', serif; line-height: 1.75;
-         background: ${dark ? '#14161a' : '#fdfcf8'}; color: ${dark ? '#e6e3dc' : '#22282c'} }
+         background: #fdfcf8; color: #22282c }
   header { padding: 14px 32px; font: 600 13px/1 ui-sans-serif, system-ui, sans-serif;
            letter-spacing: .14em; text-transform: uppercase;
-           color: ${dark ? '#9aa39c' : '#5d6b62'};
-           border-bottom: 1px solid ${dark ? '#262a30' : '#e7e4da'} }
+           color: #5d6b62;
+           border-bottom: 1px solid #e7e4da }
   main { max-width: 620px; margin: 44px auto; padding: 0 28px }
   h1 { font-size: 40px; line-height: 1.15; margin: 0 0 14px }
   h2 { font-size: 24px; margin: 34px 0 12px }
   p { font-size: 20px; margin: 0 0 22px }
   .byline { font: 14px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em;
-            color: ${dark ? '#8b948c' : '#6d7a71'}; margin-bottom: 30px }
-  a { color: ${dark ? '#8fd3a6' : '#2f6b4f'} }
+            color: #6d7a71; margin-bottom: 30px }
+  a { color: #2f6b4f }
 </style></head><body>
 <header>Field Notes · A journal of everyday attention</header>
 <main><article>${ARTICLE}</article></main></body></html>`;
@@ -90,10 +90,9 @@ const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'ut
 manifest.host_permissions = ['http://127.0.0.1/*'];
 await writeFile(join(extension, 'manifest.json'), JSON.stringify(manifest));
 
-let dark = false;
 const server = createServer((_req, res) => {
   res.setHeader('Content-Type', 'text/html');
-  res.end(page(dark));
+  res.end(PAGE);
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -203,17 +202,15 @@ const shot = async (tab, name) => {
   await tab.close();
 }
 
-/* 4 — the same guide on a dark article, picking its own colour. The panel
-   stays, because the Auto swatch being lit is half the point. */
+/* 4 — the same light article with Dark page on. The panel stays, because the
+   switch is the point. */
 {
-  dark = true;
   const { tab, tabId } = await open();
-  await send(tabId, { type: 'settings', settings: { mode: 'cursor', cursorShape: 'hand', wpm: 300 } });
+  await send(tabId, { type: 'settings', settings: { mode: 'cursor', cursorShape: 'hand', wpm: 300, darkPage: true } });
   await startAt(tab, tabId, '#lede', 'saccades');
-  await tab.waitForTimeout(150);
+  await tab.waitForTimeout(400);
   await shot(tab, '4-dark-article');
   await tab.close();
-  dark = false;
 }
 
 /* 5 — the opening, which is all a new reader has to do: the line has reached

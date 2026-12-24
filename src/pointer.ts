@@ -26,9 +26,9 @@ export class StartPointer {
 
   show(word: DOMRect, color: string, reducedMotion: boolean) {
     this.hide();
-    this.element.hidden = false; this.element.style.color = color;
+    this.element.hidden = false;
     this.get('.pointer-label').innerHTML = 'Press <kbd>Space</kbd> to start reading';
-    this.place(word);
+    this.place(word, color);
     const land = reducedMotion ? 0 : LAND;
     const run = (selector: string, frames: Keyframe[], options: KeyframeAnimationOptions) => {
       this.animations.push(this.get(selector).animate(frames, { fill: 'both', ...options }));
@@ -45,8 +45,9 @@ export class StartPointer {
   }
 
   // Follows the word when the page scrolls or reflows.
-  place(word: DOMRect) {
+  place(word: DOMRect, color: string) {
     if (this.element.hidden) return;
+    this.element.style.color = color;
     const width = document.documentElement.clientWidth, from = { x: Math.max(20, width - 90), y: -8 };
     const to = { x: Math.min(word.left + word.width / 2, width - 10), y: word.top - 8 };
     // Leaves the toolbar heading down and drops onto the word from above.

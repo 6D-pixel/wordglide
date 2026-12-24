@@ -6,6 +6,9 @@
 - If you have already scrolled into the page, it starts from the next paragraph in view instead of the top.
 - Pages without article markup are detected too, including plain-div and table layouts, instead of asking you to choose an area.
 - The popup closes itself once the guide is on the page, so Space works straight away. Open it again for the controls.
+- **Dark page**: a switch that shows light pages and PDFs in dark colors while WordGlide is open. Pictures keep their colors, and pages that are already dark are left alone.
+- Outline can cover 1–4 words at a time, like Highlight.
+- Highlight has six colors.
 - The tutorial no longer covers the controls on first use; it is under **?**.
 
 ## 0.7.0
