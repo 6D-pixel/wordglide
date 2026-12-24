@@ -1073,3 +1073,31 @@ test('the popup stays open to explain a page without text, and does not wait for
   await expect(slow.locator('.pointer')).toBeVisible({ timeout: 4500 }); await expect.poll(popups).toBe(0);
   await slow.close();
 });
+
+test('a rating is asked for at a pause on the third use, and never again once answered', async () => {
+  const visit = async (rating: object) => {
+    const opened = await open(); await worker.evaluate(rating => chrome.storage.local.set({ rating }), rating);
+    await command(opened.tabId, { type: 'settings', settings: { wpm: 1000, natural: false, mode: 'highlight', groupSize: 4 } });
+    await opened.page.keyboard.press('Space');
+    await expect.poll(async () => (await command(opened.tabId, { type: 'snapshot' })).index, { timeout: 12000 }).toBeGreaterThan(54);
+    await expect(opened.page.locator('.rate')).toBeHidden();
+    await opened.page.keyboard.press('Space'); await opened.page.waitForTimeout(900);
+    return opened;
+  };
+  const stored = () => worker.evaluate(async () => (await chrome.storage.local.get('rating')).rating);
+  const second = await visit({ uses: 1 });
+  await expect(second.page.locator('.rate')).toBeHidden(); expect(await stored()).toMatchObject({ uses: 2 });
+  await second.page.close();
+  const third = await visit({ uses: 2 }), card = third.page.locator('.rate');
+  await expect(card).toBeVisible(); await third.page.screenshot({ path: 'test-results/rate.png' });
+  await expect.poll(stored).toMatchObject({ uses: 3, asked: 1, askAt: 13 });
+  await third.page.keyboard.press('Space'); await expect(card).toBeHidden();
+  await third.page.close();
+  const again = await visit({ uses: 12, asked: 1, askAt: 13 });
+  await context.route('https://chromewebstore.google.com/**', route => route.fulfill({ contentType: 'text/html', body: 'Store' }));
+  const store = context.waitForEvent('page');
+  await again.page.getByRole('button', { name: 'Rate WordGlide' }).click();
+  await expect(await store).toHaveURL(/ibghkeejkgpilefhjnddglhkbjcpggdd\/reviews$/); await (await store).close();
+  await expect.poll(stored).toMatchObject({ done: true });
+  await context.unroute('https://chromewebstore.google.com/**'); await again.page.close();
+});

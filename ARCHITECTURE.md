@@ -50,6 +50,10 @@ The text layer is one absolutely positioned container, `#wordglide-pdf-text`, ov
 
 `dark.ts` puts `invert(.92) hue-rotate(180deg)` on the root element, where a filter does not re-anchor fixed or sticky content, and inverts pictures, videos and embeds back. SVG images stay inverted, since most are black line art on nothing. WordGlide's host becomes a manual popover while this is on: the browser's top layer is outside the root's filter, so the guide and controls keep their exact colors. The page is judged by the surface under three blocks of its text; if most are already dark, nothing is applied and the switch is disabled. Where nothing solid lies behind the text (a gradient or backdrop layer), light text marks the page as dark. Any attribute change on the text's root or its ancestors re-runs that check after 200 ms, with `<html>` and `<body>` transitions held off while measuring. Images, canvases and embeds get the page's light color back behind them, so dark ink on a transparent ground stays readable. Automatic guide color flips with the page. In the PDF reader the same attribute (`data-wordglide-dark`) is styled by `reader.html`, which filters each page instead of the root. Disposal removes the attribute, the stylesheet and the popover state.
 
+## Rating request
+
+`rate.ts` counts one use per page visit in local storage once 50 words are read. `nextRating` in `core.ts` decides when to ask: the 3rd use, then 10 uses after each showing, three showings at most, never after the review page was opened or the request declined. The card waits for reading to rest for 700 ms and hides when it resumes. There is no API for reading or posting a review, so nothing beyond the click is known.
+
 ## Verification and boundaries
 
 Automatic color resolution composites RGB/RGBA ancestor backgrounds at word/layout updates, not on every animation frame. Ancestor theme attributes and system color-scheme changes invalidate the result. Auto is the default for unset colors; previously saved manual colors remain unchanged. Image/gradient backgrounds are not sampled and can require manual selection.

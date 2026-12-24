@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults, segmentText, sanitizeSettings, durationFor, sweepSpan, blendedSlope, sweepEase, travelDuration, scrollDuration, scrollEase, isWebStore, plainError, webStoreMessage } from '../src/core.ts';
+import { defaults, segmentText, sanitizeSettings, durationFor, sweepSpan, blendedSlope, sweepEase, travelDuration, scrollDuration, scrollEase, isWebStore, nextRating, plainError, webStoreMessage } from '../src/core.ts';
 
 test('segments whitespace, punctuation, unicode and non-breaking spaces', () => {
   const tokens = segmentText('Hello, world! Café\u00a0reader.');
@@ -112,4 +112,12 @@ test('highlight color and dark page fall back to defaults for older or invalid p
   assert.deepEqual([sanitizeSettings({}).highlightColor, sanitizeSettings({}).darkPage], ['yellow', false]);
   assert.equal(sanitizeSettings({ highlightColor: 'toString' as never }).highlightColor, 'yellow');
   assert.deepEqual([sanitizeSettings({ highlightColor: 'pink', darkPage: true }).highlightColor, sanitizeSettings({ darkPage: true }).darkPage], ['pink', true]);
+});
+
+test('a rating is asked for on the third use, put off by ten, and never after it is done', () => {
+  assert.deepEqual([nextRating().due, nextRating({ uses: 1 }).due, nextRating({ uses: 2 }).due], [false, false, true]);
+  assert.equal(nextRating({ uses: 5, asked: 1, askAt: 13 }).due, false);
+  assert.equal(nextRating({ uses: 12, asked: 1, askAt: 13 }).due, true);
+  assert.equal(nextRating({ uses: 99, asked: 3, askAt: 33 }).due, false);
+  assert.equal(nextRating({ uses: 99, done: true }).due, false);
 });

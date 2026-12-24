@@ -137,11 +137,15 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
 .tour-next:disabled{cursor:not-allowed}
 
 /* On-page tutorial card */
-.page-tour{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3;width:340px;max-width:calc(100vw - 24px);padding:14px 16px;border:1px solid var(--selected-edge);border-radius:20px;background:var(--card);box-shadow:0 4px 20px #0002;color:var(--label);font:13px/1.45 var(--font);color-scheme:light;-webkit-font-smoothing:antialiased;pointer-events:auto}
-.page-tour-title{font-weight:600}
-.page-tour p{margin:4px 0 12px}
-.page-tour button{padding:6px 14px;border-radius:999px;background:var(--selected);color:var(--label);font-size:12px;font-weight:600}
-.page-tour button:hover{background:var(--fill-hover)}
+.page-tour,.card{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3;width:340px;max-width:calc(100vw - 24px);padding:14px 16px;border:1px solid var(--selected-edge);border-radius:20px;background:var(--card);box-shadow:0 4px 20px #0002;color:var(--label);font:13px/1.45 var(--font);color-scheme:light;-webkit-font-smoothing:antialiased;pointer-events:auto}
+.page-tour-title,.card strong{font-weight:600}
+.page-tour p,.card p{margin:4px 0 12px}
+.page-tour button,.card button{padding:6px 14px;border-radius:999px;background:var(--selected);color:var(--label);font-size:12px;font-weight:600}
+.page-tour button:hover,.card button:hover{background:var(--fill-hover)}
+
+.card.rate{width:auto}
+.card .rate-now{background:var(--tint);color:var(--on-tint)}
+.card .rate-now:hover{background:var(--tint-hover)}
 
 .error{margin:0 0 10px;padding:10px 12px;border:1px solid #ead3b0;border-radius:10px;background:#fff5e3;color:#7b5024;font-size:12px}
 .error:empty{display:none}

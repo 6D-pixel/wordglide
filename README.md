@@ -48,6 +48,8 @@ Auto-scroll accelerates and decelerates gently over 450–1,800ms depending on d
 
 Desktop Chromium browsers, ordinary left-to-right HTML articles, and rendered GitHub README prose. Includes headings, paragraphs, lists, quotations, links, and inline code. Skips navigation, hidden content, controls, fenced code blocks, and tables.
 
+After three uses (a use is 50 words read on a page), WordGlide asks once for a Chrome Web Store rating when you pause. **Not now** asks again after ten more uses, three times at most; **Rate WordGlide** and **Don’t ask again** end it. Chrome does not tell extensions who left a review.
+
 ## Read a PDF
 
 Chrome's built-in PDF viewer keeps its text out of reach of extensions, so WordGlide reads PDFs in its own reader. On a PDF tab, click the extension icon (or press the shortcut): the tab turns into the WordGlide reader with the same PDF, and the usual controls appear. **Open a PDF…** in the reader's top bar opens a file from your computer; **Original** goes back to the PDF's own address.

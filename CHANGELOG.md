@@ -12,6 +12,7 @@
 - Fixes: reading no longer stops on pages whose body has its own overflow, or at text the browser never draws; edits elsewhere on the page keep your place, and text that loads later is read too; settings changed in one tab no longer undo another tab's; Space presses a WordGlide button that has keyboard focus.
 - The popup explains pages it can't read, and no longer waits for a page's slowest script. Choosing a second PDF while one is loading replaces it.
 - Added a [privacy policy](PRIVACY.md).
+- After a few uses, WordGlide asks for a Chrome Web Store rating when you pause. Rating or **Don’t ask again** ends it; **Not now** puts it off.
 - The tutorial no longer covers the controls on first use; it is under **?**.
 
 ## 0.7.0
