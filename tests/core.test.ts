@@ -107,3 +107,9 @@ test('the Chrome Web Store gets a plain-words message, other errors pass through
   assert.equal(plainError('Something else went wrong'), 'Something else went wrong');
   assert.doesNotMatch(webStoreMessage, /gallery|scripted/);
 });
+
+test('highlight color and dark page fall back to defaults for older or invalid preferences', () => {
+  assert.deepEqual([sanitizeSettings({}).highlightColor, sanitizeSettings({}).darkPage], ['yellow', false]);
+  assert.equal(sanitizeSettings({ highlightColor: 'toString' as never }).highlightColor, 'yellow');
+  assert.deepEqual([sanitizeSettings({ highlightColor: 'pink', darkPage: true }).highlightColor, sanitizeSettings({ darkPage: true }).darkPage], ['pink', true]);
+});

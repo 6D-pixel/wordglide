@@ -424,7 +424,7 @@ test('highlight groups cover up to four words and retain per-word timing and inc
   await command(tabId, { type: 'pick-end' });
   const last = await point(page, '#first a', 'words'); await page.mouse.click(last.x, last.y);
   await page.locator('[data-mode="highlight"]').click();
-  await page.getByRole('combobox', { name: 'Words per highlight' }).selectOption('4');
+  await page.getByRole('combobox', { name: 'Words at a time' }).selectOption('4');
   await command(tabId, { type: 'settings', settings: { wpm: 600, natural: false } });
   const linked = await point(page, '#first a', 'linked');
   const r = await page.locator('.fragment').first().boundingBox();
@@ -872,5 +872,81 @@ test('the real toolbar popup activates the page and closes itself', async () => 
   await expect.poll(() => worker.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['POPUP' as chrome.runtime.ContextType] })).length)).toBe(0);
   await page.keyboard.press('Space');
   expect((await command(tabId, { type: 'snapshot' })).status).toBe('playing');
+  await page.close();
+});
+
+test('outline groups words like highlight, and the highlight color can be changed', async () => {
+  const { page, tabId } = await open();
+  await page.locator('[data-mode="cursor"]').click();
+  await expect(page.locator('.group-option')).toBeHidden(); await expect(page.locator('.highlight-colors')).toBeHidden();
+  await page.locator('[data-mode="outline"]').click();
+  await expect(page.locator('.highlight-colors')).toBeHidden();
+  const one = (await page.locator('.fragment.outline').boundingBox())!.width;
+  await page.getByRole('combobox', { name: 'Words at a time' }).selectOption('3');
+  expect((await page.locator('.fragment.outline').boundingBox())!.width).toBeGreaterThan(one * 2);
+  await page.screenshot({ path: 'test-results/outline-group.png' });
+  await command(tabId, { type: 'settings', settings: { wpm: 600, natural: false } });
+  await command(tabId, { type: 'play' });
+  await expect.poll(async () => (await command(tabId, { type: 'snapshot' })).index).toBeGreaterThanOrEqual(3);
+  await command(tabId, { type: 'pause' });
+  await page.getByRole('button', { name: 'Expand reading controls' }).click();
+  await page.locator('[data-mode="highlight"]').click();
+  await expect(page.locator('.fragment').first()).toHaveCSS('background-color', 'rgba(237, 201, 97, 0.333)');
+  await page.locator('[data-highlight="blue"]').click();
+  await expect(page.locator('.fragment').first()).toHaveCSS('background-color', 'rgba(90, 169, 247, 0.333)');
+  await expect(page.locator('[data-highlight="blue"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: 'test-results/highlight-blue.png' });
+  await command(tabId, { type: 'dispose' }); await inject(tabId);
+  expect((await command(tabId, { type: 'snapshot' })).settings).toMatchObject({ highlightColor: 'blue', groupSize: 3 });
+  await page.close();
+});
+// The rendered color at a point: a filter does not show in computed styles.
+async function pixel(page: Page, x: number, y: number) {
+  const png = (await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64');
+  return worker.evaluate(async png => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d')!; canvas.drawImage(bitmap, 0, 0);
+    return [...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, png);
+}
+test('dark page darkens a light article, keeps pictures and controls as they are, and undoes itself', async () => {
+  // A skin tone. The filters clip fully saturated colors, so a pure red comes back a little off.
+  const { page, tabId } = await open(page => page.evaluate(async () => {
+    const paint = document.createElement('canvas'); paint.width = paint.height = 4;
+    const ink = paint.getContext('2d')!; ink.fillStyle = 'rgb(196,140,110)'; ink.fillRect(0, 0, 4, 4);
+    const i = document.createElement('img'); i.src = paint.toDataURL(); i.style.cssText = 'position:absolute;left:0;top:300px;width:100px;height:100px';
+    document.body.append(i); await i.decode();
+  }));
+  const panel = (await page.locator('.shell').boundingBox())!;
+  const at = { page: [200, 500], image: [50, 350], panel: [panel.x + 130, panel.y + 60] } as const;
+  const light = { image: await pixel(page, ...at.image), panel: await pixel(page, ...at.panel), header: (await page.locator('header').boundingBox())! };
+  const html = await page.evaluate(() => document.documentElement.outerHTML.split('<head')[0]);
+  await page.getByRole('checkbox', { name: 'Dark page' }).click();
+  expect(Math.max(...await pixel(page, ...at.page))).toBeLessThan(50);
+  expect(await pixel(page, ...at.panel)).toEqual(light.panel);
+  (await pixel(page, ...at.image)).forEach((v, i) => expect(Math.abs(v - light.image[i])).toBeLessThan(25));
+  await expect(page.locator('.marker')).toHaveCSS('color', 'rgb(183, 245, 139)');
+  await page.screenshot({ path: 'test-results/dark-page.png' });
+  // The filter must not unstick the page's own header, or move the guide off its word.
+  await page.evaluate(() => new Promise<void>(resolve => { addEventListener('scroll', () => resolve(), { once: true }); window.scrollTo({ top: 900, behavior: 'instant' }); }));
+  expect((await page.locator('header').boundingBox())!.y).toBe(0);
+  await command(tabId, { type: 'play' });
+  await expect.poll(async () => (await command(tabId, { type: 'snapshot' })).index).toBeGreaterThan(1);
+  await command(tabId, { type: 'dispose' });
+  expect(await page.evaluate(() => document.documentElement.outerHTML.split('<head')[0])).toBe(html);
+  expect(Math.min(...await pixel(page, ...at.page))).toBeGreaterThan(200);
+  await inject(tabId);
+  await expect.poll(async () => Math.max(...await pixel(page, ...at.page))).toBeLessThan(50);
+  await page.close();
+});
+test('a page that is already dark is left alone, and one that turns dark is not inverted', async () => {
+  const { page, tabId } = await open(page => page.evaluate(() => { document.body.style.background = '#111'; }));
+  await expect(page.getByRole('checkbox', { name: 'Dark page (already dark)' })).toBeDisabled();
+  await command(tabId, { type: 'settings', settings: { darkPage: true } });
+  await expect(page.locator('html')).not.toHaveAttribute('data-wordglide-dark');
+  await page.evaluate(() => { document.body.style.background = '#fff'; });
+  await expect(page.locator('html')).toHaveAttribute('data-wordglide-dark');
+  await page.evaluate(() => { document.body.style.background = '#111'; });
+  await expect(page.locator('html')).not.toHaveAttribute('data-wordglide-dark');
   await page.close();
 });

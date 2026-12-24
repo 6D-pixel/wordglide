@@ -1,4 +1,4 @@
-import { palette, type Command, type Snapshot } from './core.ts';
+import { highlights, palette, type Command, type Snapshot } from './core.ts';
 import { cursorIcon } from './guide.ts';
 import { mountWalkthrough, walkthroughHTML } from './walkthrough.ts';
 
@@ -21,9 +21,11 @@ export const controlsHTML = `
     <label class="appearance-row">Size <output class="size-value">24 px</output><input type="range" aria-label="Cursor size" data-appearance="cursorSize" min="12" max="40" step="1" value="24"></label></div>
     <label class="appearance-row thickness-row">Stroke <output class="thickness-value">2</output><input type="range" aria-label="Stroke thickness" data-appearance="thickness" min="1" max="4" step="0.5" value="2"></label>
   </div>
-  <label class="group-option appearance-row" hidden>Words per highlight <select aria-label="Words per highlight"><option value="1">1 word</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option></select></label>
+  <div class="colors highlight-colors" role="group" aria-label="Highlight color" hidden>${Object.entries(highlights).map(([name, color]) => `<button data-highlight="${name}" aria-label="${name}" title="${name}" style="--swatch:${color}"></button>`).join('')}</div>
+  <label class="group-option appearance-row" hidden>Words at a time <select aria-label="Words at a time"><option value="1">1 word</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option></select></label>
   <div class="toggles"><label title="Pause longer at punctuation"><span>Natural pauses</span><input type="checkbox" data-setting="natural" checked></label><label><span>Auto-scroll</span><input type="checkbox" data-setting="autoScroll" checked></label></div>
-  <label class="visibility-option"><span>Show page controls</span><input type="checkbox" data-setting="showControls" checked></label>
+  <label class="switch-row"><span class="dark-label">Dark page</span><input type="checkbox" data-setting="darkPage"></label>
+  <label class="switch-row visibility-option"><span>Show page controls</span><input type="checkbox" data-setting="showControls" checked></label>
   <div class="selection"><button data-command="pick-start" aria-label="Set start word">Set start</button><button data-command="pick-end" aria-label="Set end word">Set end</button><button data-command="pick-area" aria-label="Choose a different reading area">Area</button></div>
   </div>
 `;
@@ -66,6 +68,7 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     }
     if (welcome.contains(button)) return;
     if (button.dataset.color) send({ type: 'settings', settings: { color: button.dataset.color as Snapshot['settings']['color'] } });
+    if (button.dataset.highlight) send({ type: 'settings', settings: { highlightColor: button.dataset.highlight as Snapshot['settings']['highlightColor'] } });
     if (button.dataset.command) {
       let type = button.dataset.command as Command['type'];
       if (type === 'play' && snapshot?.status === 'playing') type = 'pause';
@@ -108,13 +111,17 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     sizeInput.value = String(next.settings.cursorSize);
     container.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.shape === next.settings.cursorShape)));
     container.querySelectorAll<HTMLButtonElement>('[data-color]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.color === next.settings.color)));
-    (container.querySelector('.group-option') as HTMLElement).hidden = next.settings.mode !== 'highlight';
+    (container.querySelector('.group-option') as HTMLElement).hidden = next.settings.mode === 'cursor';
+    (container.querySelector('.highlight-colors') as HTMLElement).hidden = next.settings.mode !== 'highlight';
+    container.querySelectorAll<HTMLButtonElement>('[data-highlight]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.highlight === next.settings.highlightColor)));
     (container.querySelector('.group-option select') as HTMLSelectElement).value = String(next.settings.groupSize);
     (container.querySelector('.appearance') as HTMLElement).hidden = next.settings.mode === 'highlight';
     (container.querySelector('.cursor-options') as HTMLElement).hidden = next.settings.mode !== 'cursor';
     (container.querySelector('.thickness-row') as HTMLElement).hidden = next.settings.mode === 'cursor' && next.settings.cursorShape === 'dot';
     container.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(el => { el.setAttribute('aria-pressed', String(el.dataset.mode === next.settings.mode)); });
-    container.querySelectorAll<HTMLInputElement>('[data-setting]').forEach(el => { el.checked = next.settings[el.dataset.setting as 'natural' | 'autoScroll' | 'showControls']; });
+    container.querySelectorAll<HTMLInputElement>('[data-setting]').forEach(el => { el.checked = next.settings[el.dataset.setting as 'natural' | 'autoScroll' | 'showControls' | 'darkPage']; });
+    container.querySelector<HTMLInputElement>('[data-setting="darkPage"]')!.disabled = next.pageIsDark;
+    set('.dark-label', next.pageIsDark ? 'Dark page (already dark)' : 'Dark page');
     container.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(fill);
   };
   return Object.assign(update, { closeIntro: () => showIntro(false), isIntroOpen: () => introOpen, dispose: () => { tour.dispose(); } });

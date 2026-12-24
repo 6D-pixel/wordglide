@@ -173,3 +173,18 @@ test('a dark background around the pages keeps the guide colored for the white p
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.close();
 });
+
+test('dark page darkens the PDF pages themselves', async () => {
+  const page = await context.newPage(); await page.goto(`${base}/paper`);
+  (await activateFromPopup(page)).close();
+  await expect(page.locator('[data-wordglide]')).toBeAttached();
+  const tabId = await tabOf(page);
+  await command(tabId, { type: 'settings', settings: { darkPage: true, color: 'auto', mode: 'cursor' } });
+  await expect(page.locator('.page').first()).toHaveCSS('filter', 'invert(0.92) hue-rotate(180deg)');
+  await expect(page.locator('html')).toHaveCSS('filter', 'none');
+  await expect(page.locator('.marker')).toHaveCSS('color', 'rgb(183, 245, 139)');
+  await page.screenshot({ path: 'test-results/pdf-dark-page.png' });
+  await command(tabId, { type: 'settings', settings: { darkPage: false } });
+  await expect(page.locator('.page').first()).toHaveCSS('filter', 'none');
+  await page.close();
+});

@@ -3,6 +3,7 @@ import { defaults, sanitizeSettings, durationFor, sweepSpan, blendedSlope, sweep
 import { detectRoot, indexRoot, rectangles, tokenAtPoint, readable, type Token } from './text.ts';
 import { mountControls } from './ui.ts';
 import { Guide, guideCSS } from './guide.ts';
+import { DarkPage } from './dark.ts';
 import { PageTour } from './page-tour.ts';
 import { StartPointer, pointerCSS } from './pointer.ts';
 
@@ -84,7 +85,8 @@ async function initialize() {
     .hint{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:none;max-width:calc(100vw - 30px);padding:10px 18px;border-radius:18px;background:#294e3e;box-shadow:0 4px 20px #0002;color:#fff;font:500 13px/1.4 var(--font);text-align:center;-webkit-font-smoothing:antialiased;pointer-events:none}
   `;
   shadow.append(style);
-  const guide = new Guide(shadow);
+  const dark = new DarkPage(host);
+  const guide = new Guide(shadow, element => dark.color(element));
   const pointer = new StartPointer(shadow);
   const preview = document.createElement('div'); preview.className = 'preview';
   const hint = document.createElement('div'); hint.className = 'hint'; hint.setAttribute('role', 'status');
@@ -96,7 +98,7 @@ async function initialize() {
   const pageTour = new PageTour(shadow, () => { pause(); leavePicking(); setCollapsed(false); publish(); }, () => dispatch({ type: 'tour-start' }));
 
   function snapshot(): Snapshot {
-    return { status, settings, index, start, end, count: tokens.length, word: tokens[index]?.text ?? '', message, title: root?.querySelector('h1,h2')?.textContent?.trim().slice(0, 100) ?? document.title };
+    return { status, settings, index, start, end, count: tokens.length, word: tokens[index]?.text ?? '', message, title: root?.querySelector('h1,h2')?.textContent?.trim().slice(0, 100) ?? document.title, pageIsDark: dark.pageIsDark };
   }
   function publish(force = true) {
     if (disposed) return;
@@ -122,7 +124,7 @@ async function initialize() {
   function hideGuide() { guide.hide(); }
   function groupEnd() {
     let last = index;
-    if (settings.mode !== 'highlight') return last;
+    if (isCursor()) return last;
     const first = rects(tokens[index])[0];
     while (last < end && last - index + 1 < settings.groupSize) {
       const next = tokens[last + 1], box = rects(next)[0];
@@ -177,7 +179,7 @@ async function initialize() {
     if (isCursor()) sweepCursor(wordProgress(elapsed), false);
     else guide.move(guideRects());
     const word = pointer.isVisible() && rects(tokens[index])[0];
-    if (word) pointer.place(word);
+    if (word) pointer.place(word, guide.currentColor());
   }
   // Where reading starts when nothing was picked: the title, skipping a breadcrumb or label
   // above it; or, if the reader has scrolled past that, the next paragraph from the top of the view.
@@ -225,6 +227,11 @@ async function initialize() {
     avoidToolbar(list);
     pointer.show(list[0], guide.currentColor(), reduced.matches);
   }
+  // Judge the page by the text's own surface, sampled along it, not by its header.
+  function applyDark() {
+    const samples = [.25, .5, .75].flatMap(at => tokens[Math.floor(tokens.length * at)]?.block.element ?? []);
+    dark.apply(settings.darkPage, samples.length ? samples : [root ?? document.body]);
+  }
   function chooseRoot(next: HTMLElement, useSelection = false) {
     pause(); root = next; tokens = indexRoot(next); geometryRecovery.clear(); rectCache.clear(); chooseOpening();
     if (useSelection && selected) {
@@ -233,7 +240,7 @@ async function initialize() {
     }
     status = tokens.length ? 'ready' : 'idle';
     message = tokens.length ? 'The page is selected. Press Space to start, or Set start to pick another word.' : 'No readable prose here. Choose a different reading area.';
-    elapsed = 0; invalidate(); observeRoot(); publish();
+    elapsed = 0; applyDark(); invalidate(); observeRoot(); publish();
   }
   function pause(reason = '') {
     epoch++;
@@ -412,6 +419,7 @@ async function initialize() {
         settings = sanitizeSettings({ ...settings, ...command.settings });
         void chrome.storage.local.set({ settings }).catch(() => {});
         guide.configure(settings);
+        if (settings.darkPage !== previous.darkPage) applyDark();
         if (settings.mode !== previous.mode || settings.groupSize !== previous.groupSize) elapsed = 0;
         if (playing) play(); else drawStatic();
         if (settings.wpm !== previous.wpm) pageTour.advance('speed');
@@ -442,7 +450,7 @@ async function initialize() {
     disposed = true; epoch++; cancelAnimationFrame(raf); clearTimeout(rebuildTimer); abort.abort();
     observer.disconnect(); navigationObserver.disconnect(); resizeObserver.disconnect(); themeObserver.disconnect();
     renderUI.dispose();
-    guide.hide(); pointer.hide();
+    guide.hide(); pointer.hide(); clearTimeout(themeTimer); dark.dispose();
     try { chrome.runtime.onMessage.removeListener(listener); } catch { /* An extension update may have invalidated this context. */ }
     host.remove();
     if (context.__wordglide?.build === __BUILD_ID__) delete context.__wordglide;
@@ -471,8 +479,14 @@ async function initialize() {
       elapsed = 0; drawStatic(); publish();
     }, 180);
   });
+  // The page may have switched its own theme. Settle first: some pages touch these attributes on every scroll.
+  let themeTimer = 0;
+  function themeChanged() {
+    invalidate(); clearTimeout(themeTimer);
+    themeTimer = window.setTimeout(() => { if (!disposed) { applyDark(); invalidate(); publish(); } }, 200);
+  }
   const resizeObserver = new ResizeObserver(invalidate);
-  const themeObserver = new MutationObserver(invalidate);
+  const themeObserver = new MutationObserver(themeChanged);
   const navigationObserver = new MutationObserver(() => {
     if (pageURL() !== originalURL || (root && !root.isConnected)) dispose();
   });
@@ -569,7 +583,7 @@ async function initialize() {
   }, true);
   on(document, 'visibilitychange', () => { if (document.hidden && status === 'playing') pause('Paused while this tab is hidden.'); });
   on(window, 'resize', () => { invalidate(); clampShell(); });
-  on(matchMedia('(prefers-color-scheme: dark)'), 'change', invalidate);
+  on(matchMedia('(prefers-color-scheme: dark)'), 'change', themeChanged);
   on(window, 'popstate', () => { if (pageURL() !== originalURL) dispose(); }); on(window, 'pagehide', dispose);
   on(document, 'load', invalidate, true);
   on(document.fonts, 'loadingdone', invalidate);
@@ -585,7 +599,7 @@ async function initialize() {
   } catch { /* Defaults remain available if storage is unavailable. */ }
   const detected = detectRoot();
   if (detected) chooseRoot(detected, true);
-  else { message = 'No text found on this page. Use Area to point at it yourself.'; publish(); }
+  else { message = 'No text found on this page. Use Area to point at it yourself.'; applyDark(); publish(); }
   clampShell();
   // Space should reach the reader, not a search box the page focused on load.
   if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();

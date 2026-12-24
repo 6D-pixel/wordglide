@@ -14,9 +14,9 @@ function channelsOf(css: string): number[] | undefined {
   const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
   return [r, g, b, a / 255];
 }
-// Read the article's surface rather than assuming the browser's theme matches
-// the website. Composite translucent ancestor backgrounds over the page canvas.
-export function surfaceColor(element: Element): string {
+function brightnessOf(element: Element): number {
+  // Read the article's surface rather than assuming the browser's theme matches
+  // the website. Composite translucent ancestor backgrounds over the page canvas.
   const layers: number[][] = [];
   for (let node: Element | null = element; node; node = node.parentElement) {
     const channels = channelsOf(getComputedStyle(node).backgroundColor);
@@ -29,6 +29,10 @@ export function surfaceColor(element: Element): string {
   const darkCanvas = scheme === 'dark' || (scheme.includes('dark') && matchMedia('(prefers-color-scheme: dark)').matches);
   let rgb = darkCanvas ? [0, 0, 0] : [255, 255, 255];
   for (const layer of layers.reverse()) rgb = rgb.map((v, i) => layer[i] * layer[3] + v * (1 - layer[3]));
-  const brightness = .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
-  return brightness < 145 ? '#b7f58b' : '#386c46';
+  return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+}
+export function isDarkSurface(element: Element): boolean { return brightnessOf(element) < 145; }
+// `inverted`: WordGlide's dark page shows every surface with its lightness flipped.
+export function surfaceColor(element: Element, inverted = false): string {
+  return isDarkSurface(element) !== inverted ? '#b7f58b' : '#386c46';
 }

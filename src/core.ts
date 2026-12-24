@@ -1,8 +1,10 @@
 export type Mode = 'cursor' | 'highlight' | 'outline';
 export type CursorShape = 'hand' | 'dot' | 'arrow';
 export const palette = { green: '#386c46', blue: '#2563eb', purple: '#9333ea', red: '#dc2626', orange: '#ea580c', black: '#202020' } as const;
-export type Settings = { wpm: number; mode: Mode; natural: boolean; autoScroll: boolean; cursorShape: CursorShape; cursorSize: number; thickness: number; color: keyof typeof palette | 'auto'; groupSize: number; showControls: boolean };
-export const defaults: Settings = { wpm: 250, mode: 'cursor', natural: true, autoScroll: true, cursorShape: 'hand', cursorSize: 24, thickness: 2, color: 'auto', groupSize: 1, showControls: true };
+// Drawn over the words at a third of full strength; yellow is the original.
+export const highlights = { yellow: '#edc961', green: '#5fcf7a', blue: '#5aa9f7', pink: '#f77fb4', orange: '#f7934c', purple: '#a988f5' } as const;
+export type Settings = { wpm: number; mode: Mode; natural: boolean; autoScroll: boolean; cursorShape: CursorShape; cursorSize: number; thickness: number; color: keyof typeof palette | 'auto'; groupSize: number; showControls: boolean; highlightColor: keyof typeof highlights; darkPage: boolean };
+export const defaults: Settings = { wpm: 250, mode: 'cursor', natural: true, autoScroll: true, cursorShape: 'hand', cursorSize: 24, thickness: 2, color: 'auto', groupSize: 1, showControls: true, highlightColor: 'yellow', darkPage: false };
 export type Segment = { text: string; start: number; end: number; punctuation: string };
 
 export function sanitizeSettings(value: Partial<Settings> = {}): Settings {
@@ -17,6 +19,8 @@ export function sanitizeSettings(value: Partial<Settings> = {}): Settings {
     thickness: typeof value.thickness === 'number' && Number.isFinite(value.thickness) ? Math.max(1, Math.min(4, Math.round(value.thickness * 2) / 2)) : defaults.thickness,
     color: value.color === 'auto' || Object.hasOwn(palette, value.color ?? '') ? value.color! : defaults.color,
     groupSize: typeof value.groupSize === 'number' && Number.isFinite(value.groupSize) ? Math.max(1, Math.min(4, Math.round(value.groupSize))) : 1,
+    highlightColor: Object.hasOwn(highlights, value.highlightColor ?? '') ? value.highlightColor! : defaults.highlightColor,
+    darkPage: typeof value.darkPage === 'boolean' ? value.darkPage : defaults.darkPage,
   };
 }
 
@@ -70,7 +74,7 @@ export function travelDuration(duration: number, newLine: boolean): number {
 }
 
 export type Status = 'idle' | 'ready' | 'playing' | 'paused' | 'picking-start' | 'picking-end' | 'picking-area' | 'finished';
-export type Snapshot = { status: Status; settings: Settings; index: number; start: number; end: number; count: number; word: string; message: string; title: string };
+export type Snapshot = { status: Status; settings: Settings; index: number; start: number; end: number; count: number; word: string; message: string; title: string; pageIsDark: boolean };
 export type Command = { type: 'snapshot' | 'play' | 'pause' | 'stop' | 'dispose' | 'pick-start' | 'pick-end' | 'pick-area' | 'step' | 'settings' | 'tour-start'; delta?: number; settings?: Partial<Settings> };
 
 export function scrollDuration(distance: number): number { return Math.max(450, Math.min(1800, Math.abs(distance) * 1.8)); }
