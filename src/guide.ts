@@ -54,6 +54,8 @@ export class Guide {
     this.fragments.style.setProperty('--guide-stroke', `${settings.thickness}px`);
   }
 
+  currentColor() { return this.color; }
+
   setSurface(element: Element) {
     this.color = this.settings.color === 'auto' ? surfaceColor(element) : palette[this.settings.color];
     this.marker.style.color = this.color;

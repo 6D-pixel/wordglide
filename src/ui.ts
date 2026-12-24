@@ -4,10 +4,10 @@ import { mountWalkthrough, walkthroughHTML } from './walkthrough.ts';
 
 export const controlsHTML = `
   <div class="brand"><span class="logo" aria-hidden="true">↗</span><strong>WordGlide</strong><button class="help" aria-label="How to use WordGlide" title="How to use WordGlide">?</button></div>
-  <section class="welcome" aria-label="Welcome to WordGlide">
+  <section class="welcome" aria-label="Welcome to WordGlide" hidden>
     ${walkthroughHTML}
   </section>
-  <div class="reader-controls" hidden>
+  <div class="reader-controls">
   <div class="reading"><span class="status">READY</span><p class="message" role="status" hidden></p></div>
   <div class="progress-track"><div class="progress-fill"></div></div>
   <div class="progress-meta"><span class="position">No passage selected</span><span class="word"></span></div>
@@ -31,7 +31,7 @@ export const controlsHTML = `
 export function mountControls(container: HTMLElement, send: (command: Command) => void, onHelp: () => void = () => {}) {
   container.innerHTML = controlsHTML;
   let snapshot: Snapshot | undefined;
-  let introOpen = true, disposed = false;
+  let introOpen = false;
   // A committed WPM field shows the clamped value even while it keeps focus, until typing resumes.
   let committed: HTMLInputElement | undefined;
   const welcome = container.querySelector<HTMLElement>('.welcome')!;
@@ -44,20 +44,11 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     if (!show) tour.stop();
     introOpen = show; welcome.hidden = !show; controls.hidden = show;
   }
-  async function dismissIntro() {
-    showIntro(false);
-    try { await chrome.storage.local.set({ onboardingSeen: true }); } catch { /* Reading remains available. */ }
-  }
-  const storageListener = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
-    if (area === 'local' && changes.onboardingSeen?.newValue === true) showIntro(false);
-  };
-  chrome.storage.onChanged.addListener(storageListener);
-  void chrome.storage.local.get('onboardingSeen').then(saved => { if (!disposed) showIntro(saved.onboardingSeen !== true); }).catch(() => {});
   container.addEventListener('click', async event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
     if (!button) return;
     if (button.classList.contains('help')) { onHelp(); showIntro(true); welcome.scrollIntoView({ block: 'nearest' }); return; }
-    if (button.classList.contains('tour-current')) { await dismissIntro(); send({ type: 'tour-start' }); return; }
+    if (button.classList.contains('tour-current')) { showIntro(false); send({ type: 'tour-start' }); return; }
     if (button.classList.contains('tour-example')) {
       button.disabled = true;
       try {
@@ -68,7 +59,7 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
       return;
     }
     if (button.classList.contains('intro-dismiss') || button.classList.contains('intro-start')) {
-      await dismissIntro();
+      showIntro(false);
       if (button.classList.contains('intro-start')) send({ type: 'pick-start' });
       else container.querySelector<HTMLButtonElement>('.primary[data-command]')?.focus({ preventScroll: true });
       return;
@@ -126,5 +117,5 @@ export function mountControls(container: HTMLElement, send: (command: Command) =
     container.querySelectorAll<HTMLInputElement>('[data-setting]').forEach(el => { el.checked = next.settings[el.dataset.setting as 'natural' | 'autoScroll' | 'showControls']; });
     container.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(fill);
   };
-  return Object.assign(update, { closeIntro: () => showIntro(false), isIntroOpen: () => introOpen, dispose: () => { disposed = true; tour.dispose(); chrome.storage.onChanged.removeListener(storageListener); } });
+  return Object.assign(update, { closeIntro: () => showIntro(false), isIntroOpen: () => introOpen, dispose: () => { tour.dispose(); } });
 }

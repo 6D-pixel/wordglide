@@ -31,7 +31,7 @@ test.beforeAll(async () => {
   });
   worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   extensionId = new URL(worker.url()).host;
-  await worker.evaluate(async () => { await chrome.storage.local.clear(); await chrome.storage.local.set({ onboardingSeen: true }); });
+  await worker.evaluate(async () => { await chrome.storage.local.clear(); });
 });
 test.afterAll(async () => { await context?.close(); server?.close(); if (folder) await rm(folder, { recursive: true, force: true }); });
 
@@ -78,6 +78,13 @@ test('a PDF tab opens in the reader, which indexes its body text and skips heade
   const tabId = await tabOf(page);
   const state = await command(tabId, { type: 'snapshot' });
   expect(state.status).toBe('ready');
+  expect(state.index).toBe(0); expect(state.end).toBe(state.count - 1);
+  // The reader points at the first word, and Space is enough to begin.
+  await expect(page.locator('.pointer-label')).toHaveText('Press Space to start reading');
+  await page.waitForTimeout(1100); await page.screenshot({ path: 'test-results/pdf-pointer.png' });
+  await page.keyboard.press('Space');
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('playing');
+  await command(tabId, { type: 'stop' });
   expect(state.count).toBe(segmentText(bodyText).length);
   await expect(page.locator('#wordglide-pdf-text')).not.toContainText('FIELD NOTES');
   await popup.close(); await page.close();

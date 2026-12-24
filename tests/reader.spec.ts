@@ -28,14 +28,17 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await context?.close(); server?.close(); if (folder) await rm(folder, { recursive: true, force: true }); });
 
-async function open(options: { intro?: boolean } = {}) {
-  await worker.evaluate(async intro => { await chrome.storage.local.clear(); if (!intro) await chrome.storage.local.set({ onboardingSeen: true }); }, options.intro ?? false);
-  const page = await context.newPage(); await page.goto(base); await page.bringToFront();
+async function inject(tabId: number) {
+  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+}
+async function open(prepare?: (page: Page) => Promise<unknown>) {
+  await worker.evaluate(() => chrome.storage.local.clear());
+  const page = await context.newPage(); await page.goto(base); await prepare?.(page); await page.bringToFront();
   // Fresh page is last matching tab when several tests have run.
   const tabId = await worker.evaluate(async url => {
     const tabs = await chrome.tabs.query({}); return tabs.filter(t => t.url === url + '/').at(-1)!.id!;
   }, base);
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   await expect(page.locator('[data-wordglide]')).toBeAttached();
   await expect(page.locator('.position')).not.toHaveText('No passage selected');
   return { page, tabId };
@@ -113,9 +116,9 @@ test('DOM edits preserve valid anchors and teardown permits clean reactivation',
   await expect.poll(async () => (await command(tabId, { type: 'snapshot' })).status).toBe('paused');
   await command(tabId, { type: 'dispose' });
   await expect(page.locator('[data-wordglide]')).toHaveCount(0);
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   await expect(page.locator('[data-wordglide]')).toHaveCount(1);
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   await expect(page.locator('[data-wordglide]')).toHaveCount(1);
   await page.close();
 });
@@ -136,7 +139,7 @@ test('preselected text defines both inclusive boundaries', async () => {
   await page.locator('#first a').evaluate(el => {
     const r = document.createRange(); r.selectNodeContents(el); const s = getSelection()!; s.removeAllRanges(); s.addRange(r);
   });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   const state = await command(tabId, { type: 'snapshot' });
   expect(state.word).toBe('linked'); expect(state.end - state.start).toBe(1);
   await page.close();
@@ -207,7 +210,7 @@ test('includes headings inside article headers', async () => {
     const title = el.querySelector('h1')!; const header = document.createElement('header');
     title.replaceWith(header); header.append(title);
   });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   const state = await command(tabId, { type: 'snapshot' });
   expect(state.word).toBe('A'); expect(state.count).toBeGreaterThan(1000);
   await page.close();
@@ -221,7 +224,7 @@ test('indexes ten thousand words within the initialization budget', async () => 
     for (let i = 0; i < 200; i++) { const p = document.createElement('p'); p.textContent = Array(50).fill('reader').join(' '); el.append(p); }
   });
   const began = Date.now();
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   const state = await command(tabId, { type: 'snapshot' });
   const elapsed = Date.now() - began;
   expect(state.count).toBe(10000); expect(elapsed).toBeLessThan(1000);
@@ -306,15 +309,17 @@ test('cursor shape, size and thickness controls persist independently of WPM', a
   await expect(page.locator('.marker svg')).toHaveCSS('stroke-width', '3.5px');
   state = await command(tabId, { type: 'snapshot' }); expect(state.settings.wpm).toBe(250);
   await command(tabId, { type: 'dispose' });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   const restored = await command(tabId, { type: 'snapshot' });
   expect(restored.settings).toMatchObject({ cursorShape: 'hand', cursorSize: 30, thickness: 3.5 });
   await page.screenshot({ path: 'test-results/appearance.png' });
   await page.close();
 });
 
-test('first-use introduction can be dismissed, reopened, and stays dismissed on reload', async () => {
-  const { page, tabId } = await open({ intro: true });
+test('the tutorial opens from ?, can be left, and never covers the controls by itself', async () => {
+  const { page, tabId } = await open();
+  await expect(page.locator('.welcome')).toBeHidden();
+  await page.getByRole('button', { name: 'How to use WordGlide' }).click();
   await expect(page.getByRole('region', { name: 'Welcome to WordGlide' })).toBeVisible();
   await expect(page.locator('.intro-start')).toHaveText('Choose my start word');
   await page.screenshot({ path: 'test-results/welcome.png' });
@@ -342,16 +347,17 @@ test('first-use introduction can be dismissed, reopened, and stays dismissed on 
   await page.locator('.intro-start').click();
   await expect.poll(async () => (await command(tabId, { type: 'snapshot' })).status).toBe('picking-start');
   await command(tabId, { type: 'dispose' });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   await expect(page.locator('.reader-controls')).toBeVisible();
   await expect(page.locator('.welcome')).toBeHidden();
   await page.close();
 });
 
-test('popup introduction does not require page access and migrates existing preferences', async () => {
+test('popup tutorial does not require page access and keeps existing preferences', async () => {
   await worker.evaluate(async () => { await chrome.storage.local.clear(); await chrome.storage.local.set({ settings: { wpm: 320, mode: 'cursor', natural: false, autoScroll: true } }); });
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${new URL(worker.url()).host}/popup.html`);
+  await popup.getByRole('button', { name: 'How to use WordGlide' }).click();
   await expect(popup.locator('.welcome')).toBeVisible();
   await expect(popup.locator('.intro-start')).toHaveText('Choose my start word');
   await popup.locator('body').screenshot({ path: 'test-results/welcome-popup.png' });
@@ -406,7 +412,7 @@ test('dot respects reduced motion and color selection survives reactivation', as
   await page.waitForTimeout(250); expect(await x()).toBeCloseTo(first, 1);
   await expect(page.locator('.trail-dot')).toHaveCount(0);
   await command(tabId, { type: 'dispose' });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   expect((await command(tabId, { type: 'snapshot' })).settings.color).toBe('blue');
   await page.close();
 });
@@ -519,7 +525,8 @@ test('dot edge stays close to text at every size and controls fit a small panel'
 });
 
 test('on-page tutorial teaches actual selection and Space pause/resume and Escape', async () => {
-  const { page, tabId } = await open({ intro: true });
+  const { page, tabId } = await open();
+  await page.getByRole('button', { name: 'How to use WordGlide' }).click();
   await page.locator('.tour-current').click();
   await expect(page.locator('.page-tour-title')).toHaveText('Tutorial · 1/5');
   const tourBox = (await page.locator('.page-tour').boundingBox())!;
@@ -546,7 +553,8 @@ test('on-page tutorial teaches actual selection and Space pause/resume and Escap
 });
 
 test('example blog opens only after consent and waits for extension activation', async () => {
-  const { page } = await open({ intro: true });
+  const { page } = await open();
+  await page.getByRole('button', { name: 'How to use WordGlide' }).click();
   const url = 'https://quospiculum250256.substack.com/p/what-happens-when-you-pay-over-lightning';
   // Offline stand-in: verify tab opening without contacting an external site.
   await context.route(url, route => route.fulfill({ contentType: 'text/html', body: '<p>Example article</p>' }));
@@ -587,7 +595,7 @@ test('auto-scroll uses many intermediate positions with gentle start and stop', 
 });
 
 test('popup starts a pending on-page tutorial and hands focus back to the article', async () => {
-  const { page, tabId } = await open({ intro: true });
+  const { page, tabId } = await open();
   await worker.evaluate(async id => { await chrome.storage.session.set({ tutorialTab: id }); }, tabId);
   await command(tabId, { type: 'dispose' });
   const popup = await context.newPage();
@@ -614,7 +622,7 @@ test('automatic color follows article backgrounds while manual color persists', 
   await page.evaluate(() => { document.body.style.backgroundColor = '#fff'; });
   await expect(page.locator('.marker')).toHaveCSS('color', 'rgb(37, 99, 235)');
   await command(tabId, { type: 'dispose' });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   await expect(page.locator('[data-color="blue"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-color="auto"]').click();
   await page.evaluate(() => { document.body.style.backgroundColor = '#111'; });
@@ -685,7 +693,7 @@ test('a saved toolbar position still steps aside for the words being read', asyn
   const linked = await point(page, '#first', 'linked');
   await command(tabId, { type: 'dispose' });
   await worker.evaluate(async position => { await chrome.storage.local.set({ toolbarPosition: position }); }, { x: linked.x - 20, y: linked.y - 20 });
-  await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
+  await inject(tabId);
   await expect(page.locator('.position')).not.toHaveText('No passage selected');
   await command(tabId, { type: 'pick-start' });
   const first = await point(page, '#first', 'Start'); await page.mouse.click(first.x, first.y);
@@ -771,5 +779,98 @@ test('the dot keeps an even speed across short and long words', async () => {
   expect(moving[Math.floor(moving.length * .1)] / mean).toBeGreaterThan(.6);
   expect(moving[Math.floor(moving.length * .9)] / mean).toBeLessThan(1.5);
   expect(jumps[Math.floor(jumps.length * .95)]).toBeLessThan(.12);
+  await page.close();
+});
+
+const pointer = (page: Page) => page.locator('.pointer');
+test('opening selects the page, points at the title, and one Space starts reading', async () => {
+  const { page, tabId } = await open();
+  const state = await command(tabId, { type: 'snapshot' });
+  expect(state).toMatchObject({ status: 'ready', word: 'A', index: 0, start: 0, end: state.count - 1 });
+  await expect(pointer(page)).toBeVisible();
+  await expect(page.locator('.pointer-label')).toHaveText('Press Space to start reading');
+  await page.waitForTimeout(700); await page.screenshot({ path: 'test-results/pointer-drawing.png' });
+  // The moving end of the line lands on the word, and the ring sits around it.
+  const word = await point(page, 'h1', 'A');
+  await expect.poll(async () => {
+    const box = (await page.locator('.pointer-head').boundingBox())!;
+    return Math.hypot(box.x + box.width / 2 - word.x, box.y + box.height / 2 - word.y);
+  }).toBeLessThan(45);
+  const ring = (await page.locator('.pointer-ring').boundingBox())!;
+  expect(ring.x).toBeLessThan(word.x); expect(ring.x + ring.width).toBeGreaterThan(word.x);
+  await page.waitForTimeout(500); await page.screenshot({ path: 'test-results/pointer-landed.png' });
+  await expect(page.locator('.pointer-line')).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Space');
+  await expect(pointer(page)).toBeHidden();
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('playing');
+  await page.close();
+});
+test('the start word can still be changed, and picking ends the pointer', async () => {
+  const { page, tabId } = await open();
+  await page.getByRole('button', { name: 'Set start word' }).click();
+  await expect(pointer(page)).toBeHidden();
+  const p = await point(page, '#first', 'with'); await page.mouse.click(p.x, p.y);
+  await page.keyboard.press('Space');
+  const state = await command(tabId, { type: 'snapshot' });
+  expect(state.status).toBe('playing'); expect(state.start).toBeGreaterThan(0); expect(state.word).toBe('with');
+  await page.close();
+});
+test('a reader who has scrolled starts from the paragraph in view, not back at the top', async () => {
+  const { page, tabId } = await open(page => page.locator('#p9').evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY - 100)));
+  const before = await page.evaluate(() => scrollY), p9 = await point(page, '#p9', 'Reading');
+  await expect(page.locator('.pointer-ring')).toBeVisible();
+  const ring = (await page.locator('.pointer-ring').boundingBox())!;
+  expect(Math.abs(ring.y + ring.height / 2 - p9.y)).toBeLessThan(4);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  await command(tabId, { type: 'stop' });
+  expect((await command(tabId, { type: 'snapshot' })).word).toBe('A');
+  await page.close();
+});
+test('a title below the fold is scrolled to, and Space during that scroll still plays', async () => {
+  const prepare = (page: Page) => page.evaluate(() => { const hero = document.createElement('div'); hero.style.height = '1800px'; document.querySelector('main')!.before(hero); });
+  const { page } = await open(prepare);
+  await expect(page.locator('.pointer')).toBeVisible();
+  await expect(page.locator('h1')).toBeInViewport();
+  await page.close();
+  const early = await open(prepare);
+  await expect.poll(() => early.page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await early.page.keyboard.press('Space');
+  await early.page.waitForTimeout(1500);
+  expect((await command(early.tabId, { type: 'snapshot' })).status).toBe('playing');
+  await early.page.close();
+});
+test('reduced motion shows the word and the label without a drawn line', async () => {
+  const { page } = await open(page => page.emulateMedia({ reducedMotion: 'reduce' }));
+  await expect(page.locator('.pointer-label')).toBeVisible(); await expect(page.locator('.pointer-ring')).toBeVisible();
+  expect(await page.locator('.pointer').evaluate(el => el.getAnimations({ subtree: true }).filter(a => (a.effect as KeyframeEffect).target instanceof SVGElement).length)).toBe(0);
+  await page.close();
+});
+test('Space works even when the page had focused its own search box', async () => {
+  const { page, tabId } = await open(page => page.evaluate(() => { const i = document.createElement('input'); document.body.prepend(i); i.focus(); }));
+  await page.keyboard.press('Space');
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('playing');
+  await page.close();
+});
+const filler = 'The quiet part of the morning is the best time to read something long and slow. '.repeat(6);
+for (const [name, body, first] of [
+  ['plain divs', `<div id="menu"><a href="#">Home</a> <a href="#">About</a></div><div id="wrap"><div class="content"><h1>Morning pages</h1><div>${filler}</div><div>${filler}</div></div></div>`, 'Morning'],
+  ['a table layout', `<table><tr><td width="80"><a href="#">Menu</a></td><td><font>${filler}<br><br>${filler}</font></td></tr></table>`, 'The'],
+  ['bare paragraphs', `<h1>Bare page</h1><p>${filler}</p><p>${filler}</p>`, 'Bare'],
+  ['a teaser card beside the text', `<article><h3>Teaser</h3><p>${filler.slice(0, 90)}</p></article><div class="story"><h1>Real story</h1>${`<p>${filler}</p>`.repeat(4)}</div>`, 'Real'],
+]) test(`finds the text by itself in ${name}`, async () => {
+  const { page, tabId } = await open(page => page.evaluate(html => { document.body.innerHTML = html; }, body));
+  const state = await command(tabId, { type: 'snapshot' });
+  expect(state.status).toBe('ready'); expect(state.word).toBe(first); expect(state.count).toBeGreaterThan(150);
+  await page.close();
+});
+test('the real toolbar popup activates the page and closes itself', async () => {
+  const { page, tabId } = await open(); await command(tabId, { type: 'dispose' });
+  await expect(page.locator('[data-wordglide]')).toHaveCount(0);
+  await page.bringToFront();
+  await worker.evaluate(() => (chrome.action as unknown as { openPopup(): Promise<void> }).openPopup());
+  await expect(page.locator('.pointer')).toBeVisible();
+  await expect.poll(() => worker.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['POPUP' as chrome.runtime.ContextType] })).length)).toBe(0);
+  await page.keyboard.press('Space');
+  expect((await command(tabId, { type: 'snapshot' })).status).toBe('playing');
   await page.close();
 });

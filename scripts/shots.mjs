@@ -106,11 +106,8 @@ const context = await chromium.launchPersistentContext(join(folder, 'profile'), 
 });
 const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
 
-async function open({ intro = false } = {}) {
-  await worker.evaluate(async (seen) => {
-    await chrome.storage.local.clear();
-    if (seen) await chrome.storage.local.set({ onboardingSeen: true });
-  }, !intro);
+async function open() {
+  await worker.evaluate(() => chrome.storage.local.clear());
   const tab = await context.newPage();
   await tab.goto(base);
   await tab.bringToFront();
@@ -219,13 +216,13 @@ const shot = async (tab, name) => {
   dark = false;
 }
 
-/* 5 — the walkthrough, on the article itself rather than a mock-up, which is
-   the thing about it worth showing. */
+/* 5 — the opening, which is all a new reader has to do: the line has reached
+   the first word, and the label says to press Space. */
 {
-  const { tab } = await open({ intro: true });
-  await tab.locator('.tour-current').click();
-  await tab.waitForSelector('.page-tour-title');
-  await shot(tab, '5-walkthrough');
+  const { tab } = await open();
+  await tab.waitForSelector('.pointer');
+  await tab.waitForTimeout(1700);
+  await shot(tab, '5-press-space');
   await tab.close();
 }
 

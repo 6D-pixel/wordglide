@@ -1,9 +1,9 @@
 export const walkthroughHTML = `
   <h2>Learn on a blog</h2>
-  <p>Use your current article, or open the example in a new tab. We’ll practise picking a word, speed, and Space to pause/resume.</p>
+  <p>WordGlide picks the text and the first word for you, so Space is enough to start. Here we’ll practise picking your own word, speed, and Space to pause/resume.</p>
   <button class="primary tour-current">Use this page</button>
   <button class="area tour-example">Open example blog ↗</button>
-  <p class="welcome-note">Example: “What happens when you pay over Lightning” on Substack. On the new tab, click WordGlide → Use this page to grant access and begin.</p>
+  <p class="welcome-note">Example: “What happens when you pay over Lightning” on Substack. On the new tab, click WordGlide to begin.</p>
   <details class="practice"><summary>Practise here instead</summary>
   <p class="tour-progress" aria-live="polite">Step 1 of 3 · Choose a word</p>
   <h2 tabindex="-1">Try it here first.</h2>

@@ -30,8 +30,8 @@ Productivity → Workflow & Planning
     layout, the images, the links and the code stay exactly where the author
     put them. Only your attention moves.
 
-    Click the toolbar button on any article, GitHub README or PDF, pick a
-    word to start from, and press Space.
+    Click the toolbar button on any article, GitHub README or PDF. WordGlide
+    selects the text, draws a line to the first word, and waits for Space.
 
     THREE GUIDE STYLES
     · Cursor — a marker under the line, sweeping the whole word and the gap
@@ -56,9 +56,10 @@ Productivity → Workflow & Planning
     scroll yourself.
 
     YOU CHOOSE THE PASSAGE
-    Start at the top, or click any word. Set an end. If it grabs the wrong
-    block, point it at the right one. Space plays and pauses, Esc pauses, and
-    Alt with the arrow keys steps a word at a time.
+    It starts at the title, or where you have scrolled to. Or click any word
+    to start there. Set an end. If it grabs the wrong block, point it at the
+    right one. Space plays and pauses, Esc pauses, and Alt with the arrow
+    keys steps a word at a time.
 
     PDFS TOO
     The browser's PDF viewer shows no text to extensions, so on a PDF tab
@@ -75,8 +76,8 @@ Productivity → Workflow & Planning
     hide entirely while the guide keeps running.
 
     A WALKTHROUGH ON A REAL PAGE
-    The first time you open it, the tutorial runs on the page you are actually
-    on rather than a mock-up. It waits for you to pick a word, change the
+    Press ? and the tutorial runs on the page you are actually on rather than
+    a mock-up. It waits for you to pick a word, change the
     speed and press Space — and the speed you set during it is a real setting,
     not a rehearsal.
 
@@ -122,8 +123,7 @@ scripting
 storage
 
     Your settings — speed, guide style, cursor shape, size, colour, natural
-    pauses, auto-scroll, panel position, and whether you have seen the
-    introduction — are kept in the browser so they survive a restart. Session
+    pauses, auto-scroll and panel position — are kept in the browser so they survive a restart. Session
     storage briefly holds one tab ID when you open the example article.
 
 ## Data usage
@@ -146,7 +146,7 @@ halves of the pitch: the guide on the words, and the controls you can reach.
 2. `2-dot-trail.png`        the dot at 550 wpm with its trail behind it
 3. `3-highlight-group.png`  highlight mode over three words at once
 4. `4-dark-article.png`     the same guide picking its own colour on a dark page
-5. `5-walkthrough.png`      the tutorial, running on the article itself
+5. `5-press-space.png`      the opening: a line to the first word, waiting for Space
 
 NOT the shots in `test-results/`. Those come from the browser tests, whose
 fixture exists to prove the extension *excludes* things — it contains a

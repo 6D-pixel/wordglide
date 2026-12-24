@@ -12,19 +12,21 @@ The ready-to-load extension is in `dist/` after building.
 2. Enable **Developer mode**.
 3. Click **Load unpacked**, then select this project's **dist** folder.
 4. Pin WordGlide using the browser's Extensions menu.
-5. Open an article, a GitHub README or a PDF, then click the extension icon.
+5. Open an article, a GitHub README or a PDF, then click the extension icon. WordGlide selects the page's text and draws a line to the first word.
+6. Press **Space** to start reading.
 
 After rebuilding, click **Reload** on the extension card. Reload an already-open article if its old controls are still present; reactivating the extension also removes the old overlay.
 
-On first opening (or via **?**), choose **Use this page** for a top-centered on-page walkthrough. It follows your actual actions: pick a word, change WPM, and use **Space to start, pause, and resume**. Esc remains an optional pause/cancel shortcut, not a required tutorial step. Tutorial speed changes are real settings. You can exit or start over anytime.
+Click **?** in the controls, then **Use this page**, for a top-centered on-page walkthrough. It follows your actual actions: pick a word, change WPM, and use **Space to start, pause, and resume**. Esc remains an optional pause/cancel shortcut, not a required tutorial step. Tutorial speed changes are real settings. You can exit or start over anytime.
 
-**Open example blog** opens the linked Substack article only when you choose it. On that new tab, click WordGlide → **Use this page** to grant temporary page access and begin. No extra site permissions are requested. A small offline practice passage remains available under **Practise here instead**; it does not change page settings. Subscription dialogs or inaccessible content must be handled by the user; the tutorial does not bypass them.
+**Open example blog** opens the linked Substack article only when you choose it. On that new tab, click WordGlide to grant temporary page access and begin. No extra site permissions are requested. A small offline practice passage remains available under **Practise here instead**; it does not change page settings. Subscription dialogs or inaccessible content must be handled by the user; the tutorial does not bypass them.
 
 ## Read a passage
 
-- **Start reading** reads the detected article from its beginning. Selecting text before activating uses that selection as the passage when it belongs to the detected article.
-- **Set start word** lets you click any eligible word. **Set end word** chooses the inclusive final word. Without an explicit end, reading continues to the end of the article.
-- **Choose a different reading area** highlights the prose container under your mouse; click to choose it, then select your first word.
+- Opening WordGlide selects the whole article and its starting word: the title, or the next paragraph down if you have already scrolled into the page. A line runs from the toolbar to that word; press **Space** to begin. Pages without article markup work too: WordGlide takes the part of the page that holds the text.
+- Selecting text before activating uses that selection as the passage when it belongs to the detected article.
+- To start somewhere else, **Set start** lets you click any eligible word. **Set end** chooses the inclusive final word. Without an explicit end, reading continues to the end of the article.
+- **Area** highlights the prose container under your mouse; click to choose it, then select your first word.
 - Choose **Cursor**, **Highlight**, or **Outline**. This is a visual guide; your real mouse remains available.
 - In Cursor mode, choose a **Hand** (default), **Dot**, or **Arrow**. Dot size is **1–30 px** (actual visible diameter); hand/arrow size is **12–40 px**. **Stroke** adjusts the hand/arrow or word outline.
 - **Hand, Dot, and Arrow** glide continuously across each word and the gap to the next, at an even speed: in Cursor mode a longer word gets proportionally more of the time (the passage still averages your WPM), and the speed eases into and out of punctuation pauses instead of jumping. The dot adds a short fading trail. Cursor tips stay close to the text at every size. Highlight and outline ease into each word/group. Line returns reposition directly without a diagonal trail. System reduced-motion preferences disable travel and trails.
@@ -121,4 +123,4 @@ When the listing is live, the marketing site has two `<span class="btn--store is
 
 ## Privacy
 
-The extension runs locally on pages where you activate it. It requests temporary access to the current tab, script injection, and local preference storage. It stores speed, guide mode, cursor appearance, pause/scroll preferences, toolbar position, and whether you dismissed the introduction. An opt-in example tutorial temporarily stores its tab ID in browser-session storage. It does not send article text to a server, record reading history, or use analytics. Opening the external example blog makes a normal browser request to Substack.
+The extension runs locally on pages where you activate it. It requests temporary access to the current tab, script injection, and local preference storage. It stores speed, guide mode, cursor appearance, pause/scroll preferences, and toolbar position. An opt-in example tutorial temporarily stores its tab ID in browser-session storage. It does not send article text to a server, record reading history, or use analytics. Opening the external example blog makes a normal browser request to Substack.
