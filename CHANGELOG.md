@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- Opening WordGlide now selects the whole page's text and the starting word by itself, on web pages and PDFs. A line runs from the toolbar to that word; press Space to read. **Set start** still picks another word.
+- If you have already scrolled into the page, it starts from the next paragraph in view instead of the top.
+- Pages without article markup are detected too, including plain-div and table layouts, instead of asking you to choose an area.
+- The popup closes itself once the guide is on the page, so Space works straight away. Open it again for the controls.
+- The tutorial no longer covers the controls on first use; it is under **?**.
+
 ## 0.7.0
 
 - PDFs: on a PDF tab, WordGlide opens the PDF in its own reader (Chrome's viewer exposes no text to extensions), and the cursor, highlight and outline work on it as on an article. The reader draws pages with PDF.js and lays the text over them; it skips running headers, footers, page numbers and figure labels, joins words hyphenated across lines, and carries sentences across page breaks. Local PDFs open through a file picker. Scanned PDFs are detected and reported. The area around the pages goes dark with the system's dark mode, or with the reader's **Dark background** button (remembered); pages stay as drawn. No new permissions. The package grows from about 0.1 MB to 2.4 MB, almost all of it PDF.js.

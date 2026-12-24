@@ -105,6 +105,11 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
 .handle{touch-action:none;cursor:grab}
 .handle:active{cursor:grabbing}
 
+/* The popup while the page gets ready; it closes as soon as the guide is on the page. */
+.finding{display:none;margin:0;font-size:13px;color:var(--label-2)}
+.activating .finding{display:block}
+.activating #controls{display:none}
+
 /* Walkthrough */
 .welcome h2{margin:14px 0 8px;font-size:22px;font-weight:700;line-height:1.15;letter-spacing:-.02em}
 .welcome p{font-size:12px;line-height:1.5;color:#667762}

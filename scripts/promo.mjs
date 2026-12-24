@@ -116,7 +116,7 @@ const save = async (tab, name, width, height) => {
 }
 
 {
-  await worker.evaluate(async () => { await chrome.storage.local.clear(); await chrome.storage.local.set({ onboardingSeen: true }); });
+  await worker.evaluate(async () => { await chrome.storage.local.clear(); });
   const tab = await context.newPage();
   await tab.goto(`${base}/marquee`);
   await tab.bringToFront();

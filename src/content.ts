@@ -4,6 +4,7 @@ import { detectRoot, indexRoot, rectangles, tokenAtPoint, readable, type Token }
 import { mountControls } from './ui.ts';
 import { Guide, guideCSS } from './guide.ts';
 import { PageTour } from './page-tour.ts';
+import { StartPointer, pointerCSS } from './pointer.ts';
 
 type Runtime = { build: string; dispose: () => void; reveal: () => void };
 const context = globalThis as typeof globalThis & { __wordglide?: Runtime };
@@ -78,11 +79,13 @@ async function initialize() {
     .handle{width:40px;height:40px;border-radius:50%;background:#294e3e;color:#fffdf4;font-size:20px;font-weight:500;line-height:40px;box-shadow:0 5px 25px #19352b30;pointer-events:auto;opacity:.65;transition:opacity .15s,transform .15s}
     .handle:hover,.handle:focus-visible{opacity:1}.handle:active{transform:scale(.94)}
     ${guideCSS}
+    ${pointerCSS}
     .preview{position:fixed;display:none;pointer-events:none;border:2px dashed #68875b;border-radius:5px;background:#78945315}
     .hint{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:none;max-width:calc(100vw - 30px);padding:10px 18px;border-radius:18px;background:#294e3e;box-shadow:0 4px 20px #0002;color:#fff;font:500 13px/1.4 var(--font);text-align:center;-webkit-font-smoothing:antialiased;pointer-events:none}
   `;
   shadow.append(style);
   const guide = new Guide(shadow);
+  const pointer = new StartPointer(shadow);
   const preview = document.createElement('div'); preview.className = 'preview';
   const hint = document.createElement('div'); hint.className = 'hint'; hint.setAttribute('role', 'status');
   const shell = document.createElement('section'); shell.className = 'shell'; shell.setAttribute('aria-label', 'WordGlide controls');
@@ -98,6 +101,7 @@ async function initialize() {
   function publish(force = true) {
     if (disposed) return;
     const state = snapshot(); renderUI(state);
+    if (status !== 'ready') pointer.hide();
     shell.hidden = !settings.showControls && !pageTour.isActive();
     if (!shell.hidden) clampShell();
     const handle = shell.querySelector('.handle')!;
@@ -172,15 +176,63 @@ async function initialize() {
     guide.setSurface(tokens[index].block.element);
     if (isCursor()) sweepCursor(wordProgress(elapsed), false);
     else guide.move(guideRects());
+    const word = pointer.isVisible() && rects(tokens[index])[0];
+    if (word) pointer.place(word);
+  }
+  // Where reading starts when nothing was picked: the title, skipping a breadcrumb or label
+  // above it; or, if the reader has scrolled past that, the next paragraph from the top of the view.
+  function chooseOpening() {
+    start = index = 0; end = Math.max(0, tokens.length - 1);
+    if (!tokens.length) return;
+    const title = tokens.find(t => t.block.element.closest('h1'));
+    if (title && title.id < Math.max(40, tokens.length * .1) && rects(title).length) start = index = title.id;
+    const first = rects(tokens[start])[0];
+    if (!first) return;
+    const bounds = viewport(tokens[start]);
+    if (first.bottom > bounds.top) return;
+    let block = tokens[start].block;
+    for (const token of tokens.slice(start)) {
+      if (token.block === block) continue;
+      block = token.block;
+      const r = rects(token)[0];
+      if (r && r.top >= bounds.top) { index = token.id; return; }
+    }
+  }
+  // Draw the reader's eye to the start word. Only Space is left to press.
+  async function pointToStart() {
+    const token = tokens[index];
+    if (!token || status !== 'ready') return;
+    const r = rects(token)[0], bounds = viewport(token);
+    if (r && settings.autoScroll && (r.top < bounds.top || r.bottom > bounds.bottom)) {
+      const { scroller } = bounds, from = scroller.scrollTop;
+      const distance = r.top - bounds.top - (bounds.bottom - bounds.top) * .3;
+      const duration = reduced.matches ? 0 : scrollDuration(distance), began = performance.now();
+      // Written frame by frame, like playback's own scrolling, so Space or the reader's
+      // own scrolling can take over at any point.
+      for (let progress = 0; progress < 1;) {
+        const now = await new Promise<number>(requestAnimationFrame);
+        if (disposed || status !== 'ready' || (progress && Math.abs(scroller.scrollTop - lastOwnedScroll!.position) > 3)) break;
+        progress = duration ? Math.min(1, Math.max(.001, (now - began) / duration)) : 1;
+        scroller.scrollTo({ top: from + distance * scrollEase(progress), behavior: 'instant' });
+        lastOwnedScroll = { scroller, position: scroller.scrollTop, at: now };
+      }
+    }
+    if (disposed || status !== 'ready' || !tokens[index]) return;
+    rectCache.clear();
+    const list = rects(tokens[index]);
+    if (!list.length) return;
+    guide.setSurface(tokens[index].block.element);
+    avoidToolbar(list);
+    pointer.show(list[0], guide.currentColor(), reduced.matches);
   }
   function chooseRoot(next: HTMLElement, useSelection = false) {
-    pause(); root = next; tokens = indexRoot(next); geometryRecovery.clear(); index = start = 0; end = Math.max(0, tokens.length - 1);
+    pause(); root = next; tokens = indexRoot(next); geometryRecovery.clear(); rectCache.clear(); chooseOpening();
     if (useSelection && selected) {
       const inside = tokens.filter(t => t.range.compareBoundaryPoints(Range.END_TO_START, selected) < 0 && t.range.compareBoundaryPoints(Range.START_TO_END, selected) > 0);
       if (inside.length) { start = index = inside[0].id; end = inside.at(-1)!.id; }
     }
     status = tokens.length ? 'ready' : 'idle';
-    message = tokens.length ? 'Passage ready. Set your boundaries or press Play.' : 'No readable prose here. Choose a different reading area.';
+    message = tokens.length ? 'The page is selected. Press Space to start, or Set start to pick another word.' : 'No readable prose here. Choose a different reading area.';
     elapsed = 0; invalidate(); observeRoot(); publish();
   }
   function pause(reason = '') {
@@ -343,7 +395,6 @@ async function initialize() {
     switch (command.type) {
       case 'snapshot': break;
       case 'tour-start':
-        void chrome.storage.local.set({ onboardingSeen: true });
         renderUI.closeIntro(); pageTour.start();
         dispatch({ type: 'pick-start' });
         break;
@@ -391,7 +442,7 @@ async function initialize() {
     disposed = true; epoch++; cancelAnimationFrame(raf); clearTimeout(rebuildTimer); abort.abort();
     observer.disconnect(); navigationObserver.disconnect(); resizeObserver.disconnect(); themeObserver.disconnect();
     renderUI.dispose();
-    guide.hide();
+    guide.hide(); pointer.hide();
     try { chrome.runtime.onMessage.removeListener(listener); } catch { /* An extension update may have invalidated this context. */ }
     host.remove();
     if (context.__wordglide?.build === __BUILD_ID__) delete context.__wordglide;
@@ -414,7 +465,7 @@ async function initialize() {
         [start, index, end] = mapped.map(t => t!.id);
         if (status === 'paused') message = 'Page updated. Your place is saved; press Resume.';
       } else {
-        start = index = 0; end = Math.max(0, tokens.length - 1);
+        chooseOpening();
         if (!picking) { status = tokens.length ? 'ready' : 'idle'; message = tokens.length ? 'The passage changed. Choose your start and end words again.' : 'No readable prose here. Choose a different reading area.'; }
       }
       elapsed = 0; drawStatic(); publish();
@@ -487,6 +538,7 @@ async function initialize() {
         pageTour.advance('selected');
       }
     } else if (status === 'playing') pause('Paused while you interact with the page.');
+    else pointer.hide();
   }, true);
   const manual = (event: Event) => { if (status === 'playing' && !event.composedPath().includes(host)) pause('Paused because you moved the page.'); };
   on(document, 'wheel', manual, true); on(document, 'touchstart', manual, true);
@@ -522,7 +574,7 @@ async function initialize() {
   on(document, 'load', invalidate, true);
   on(document.fonts, 'loadingdone', invalidate);
   if (window.visualViewport) { on(window.visualViewport, 'resize', invalidate); on(window.visualViewport, 'scroll', invalidate); }
-  context.__wordglide = { build: __BUILD_ID__, dispose, reveal: () => { setCollapsed(false); publish(); } };
+  context.__wordglide = { build: __BUILD_ID__, dispose, reveal: () => { setCollapsed(false); publish(); void pointToStart(); } };
   chrome.runtime.onMessage.addListener(listener);
   try {
     const stored = await chrome.storage.local.get(['settings', 'toolbarPosition']) as { settings?: Partial<Settings>; toolbarPosition?: { x: number; y: number } };
@@ -533,7 +585,11 @@ async function initialize() {
   } catch { /* Defaults remain available if storage is unavailable. */ }
   const detected = detectRoot();
   if (detected) chooseRoot(detected, true);
-  else { message = 'Choose a reading area to get started.'; publish(); }
+  else { message = 'No text found on this page. Use Area to point at it yourself.'; publish(); }
   clampShell();
+  // Space should reach the reader, not a search box the page focused on load.
+  if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+  window.focus();
+  void pointToStart();
   ready();
 }

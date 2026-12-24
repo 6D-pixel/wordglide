@@ -15,6 +15,35 @@ export function readable(node: Element, root: Element): boolean {
   return true;
 }
 
+// Each element's readable text length, with link text counted low so menus lose to prose.
+// One walk skips a hidden or excluded branch whole.
+function textWeights(tables: boolean): Map<Element, number> {
+  const weights = new Map<Element, number>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, node => {
+    if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
+    if (node.matches(excluded) && !(tables && node.matches('table'))) return NodeFilter.FILTER_REJECT;
+    const css = getComputedStyle(node);
+    return css.display === 'none' || css.visibility === 'hidden' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+  });
+  while (walker.nextNode()) {
+    if (walker.currentNode instanceof Element) continue;
+    const parent = walker.currentNode.parentElement!;
+    const length = (walker.currentNode as Text).data.trim().length * (parent.closest('a') ? .4 : 1);
+    if (length) for (let el: Element | null = parent; el; el = el.parentElement) weights.set(el, (weights.get(el) ?? 0) + length);
+  }
+  return weights;
+}
+// The smallest element that still holds nearly all the page's text.
+function mainContainer(weights: Map<Element, number>): HTMLElement {
+  let root: Element = document.body;
+  for (;;) {
+    const total = weights.get(root) ?? 0;
+    const next = [...root.children].find(child => child instanceof HTMLElement && (weights.get(child) ?? 0) >= total * .8);
+    if (!total || !next || next.matches(prose)) return root as HTMLElement;
+    root = next;
+  }
+}
+
 export function detectRoot(): HTMLElement | null {
   // WordGlide's own PDF reader lays each PDF's text out in this layer.
   const pdf = document.getElementById('wordglide-pdf-text');
@@ -30,7 +59,22 @@ export function detectRoot(): HTMLElement | null {
     return text - links * .6;
   };
   candidates.sort((a, b) => score(b) - score(a));
-  return candidates[0] && score(candidates[0]) > 40 ? candidates[0] : null;
+  if (!document.body) return null;
+  const weights = textWeights(false), total = weights.get(document.body) ?? 0;
+  // A semantic container wins unless it is only a small part of the page: a teaser card,
+  // or one of many posts.
+  const best = candidates[0];
+  if (best && score(best) > 40 && (weights.get(best) ?? 0) >= total * .25) return best;
+  // No usable markup: take the container that holds the page's text.
+  if (total < 200) {
+    // Older pages lay the whole article out in a table. Reading starts inside its cell.
+    const layout = textWeights(true);
+    if ((layout.get(document.body) ?? 0) > Math.max(40, total * 2)) {
+      const cell = mainContainer(layout);
+      if (!cell.matches('table')) return cell;
+    }
+  }
+  return total > 40 ? mainContainer(weights) : null;
 }
 
 export function indexRoot(root: HTMLElement): Token[] {
