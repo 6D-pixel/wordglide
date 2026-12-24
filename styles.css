@@ -143,6 +143,6 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
 .page-tour button{padding:6px 14px;border-radius:999px;background:var(--selected);color:var(--label);font-size:12px;font-weight:600}
 .page-tour button:hover{background:var(--fill-hover)}
 
-.error{margin:10px 0 0;padding:10px 12px;border:1px solid #ead3b0;border-radius:10px;background:#fff5e3;color:#7b5024;font-size:12px}
+.error{margin:0 0 10px;padding:10px 12px;border:1px solid #ead3b0;border-radius:10px;background:#fff5e3;color:#7b5024;font-size:12px}
 .error:empty{display:none}
 @media (prefers-reduced-motion:reduce){*,*:after,*::-webkit-slider-thumb{transition:none!important;scroll-behavior:auto!important}}

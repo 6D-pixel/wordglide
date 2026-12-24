@@ -2,14 +2,19 @@ import { segmentText, type Segment } from './core.ts';
 export type Span = { node: Text; start: number; end: number };
 export type Block = { element: HTMLElement; text: string; spans: Span[]; tokens: Token[] };
 export type Token = Segment & { id: number; block: Block; range: Range; paragraphEnd: boolean };
-const excluded = 'script,style,noscript,nav,[role="banner"],footer,aside,button,input,textarea,select,pre,table,svg,canvas,iframe,[contenteditable]:not([contenteditable="false"]),[hidden],[aria-hidden="true"],[data-wordglide]';
+const excluded = 'script,style,noscript,nav,[role="banner"],footer,aside,button,input,textarea,select,pre,table,svg,canvas,iframe,video,audio,object,[contenteditable]:not([contenteditable="false"]),[hidden],[aria-hidden="true"],[data-wordglide]';
 const prose = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,dd,dt,figcaption';
 
+// The usual ways of keeping text for screen readers only: a 1px clipped box, or far off the page.
+function screenReaderOnly(css: CSSStyleDeclaration): boolean {
+  if (parseFloat(css.width) <= 1 && parseFloat(css.height) <= 1 && (css.overflowX !== 'visible' || css.clip !== 'auto' || css.clipPath !== 'none')) return true;
+  return parseFloat(css.textIndent) <= -999 || (css.position === 'absolute' && (parseFloat(css.left) <= -999 || parseFloat(css.top) <= -9999));
+}
 export function readable(node: Element, root: Element): boolean {
   for (let current: Element | null = node; current; current = current.parentElement) {
     if (current.matches(excluded)) return false;
     const css = getComputedStyle(current);
-    if (css.display === 'none' || css.visibility === 'hidden') return false;
+    if (css.display === 'none' || css.visibility === 'hidden' || screenReaderOnly(css)) return false;
     if (current === root) break;
   }
   return true;
@@ -34,8 +39,7 @@ function textWeights(tables: boolean): Map<Element, number> {
   return weights;
 }
 // The smallest element that still holds nearly all the page's text.
-function mainContainer(weights: Map<Element, number>): HTMLElement {
-  let root: Element = document.body;
+function mainContainer(weights: Map<Element, number>, root: Element = document.body): HTMLElement {
   for (;;) {
     const total = weights.get(root) ?? 0;
     const next = [...root.children].find(child => child instanceof HTMLElement && (weights.get(child) ?? 0) >= total * .8);
@@ -71,7 +75,10 @@ export function detectRoot(): HTMLElement | null {
     const layout = textWeights(true);
     if ((layout.get(document.body) ?? 0) > Math.max(40, total * 2)) {
       const cell = mainContainer(layout);
-      if (!cell.matches('table')) return cell;
+      if (!cell.matches('table') && cell.closest('table')) return cell;
+      // Several tables share the page: read the one with the most text.
+      const [table] = [...document.querySelectorAll('table')].filter(el => !el.parentElement!.closest('table')).sort((a, b) => (layout.get(b) ?? 0) - (layout.get(a) ?? 0));
+      if (table && layout.get(table)) return mainContainer(layout, table);
     }
   }
   return total > 40 ? mainContainer(weights) : null;

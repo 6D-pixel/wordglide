@@ -9,6 +9,9 @@
 - **Dark page**: a switch that shows light pages and PDFs in dark colors while WordGlide is open. Pictures keep their colors, and pages that are already dark are left alone.
 - Outline can cover 1–4 words at a time, like Highlight.
 - Highlight has six colors.
+- Fixes: reading no longer stops on pages whose body has its own overflow, or at text the browser never draws; edits elsewhere on the page keep your place, and text that loads later is read too; settings changed in one tab no longer undo another tab's; Space presses a WordGlide button that has keyboard focus.
+- The popup explains pages it can't read, and no longer waits for a page's slowest script. Choosing a second PDF while one is loading replaces it.
+- Added a [privacy policy](PRIVACY.md).
 - The tutorial no longer covers the controls on first use; it is under **?**.
 
 ## 0.7.0

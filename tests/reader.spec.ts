@@ -17,7 +17,11 @@ test.beforeAll(async () => {
   const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'));
   manifest.host_permissions = ['http://127.0.0.1/*'];
   await writeFile(join(extension, 'manifest.json'), JSON.stringify(manifest));
-  server = createServer((_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(fixture); });
+  server = createServer((req, res) => {
+    // /slow leaves its last script pending, as a stuck ad or tracker does.
+    if (req.url === '/stuck.js') return;
+    res.setHeader('Content-Type', 'text/html'); res.end(req.url === '/slow' ? fixture.replace('</body>', '<script src="/stuck.js"></script></body>') : fixture);
+  });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   context = await chromium.launchPersistentContext(join(folder, 'profile'), {
@@ -26,7 +30,7 @@ test.beforeAll(async () => {
   });
   worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
 });
-test.afterAll(async () => { await context?.close(); server?.close(); if (folder) await rm(folder, { recursive: true, force: true }); });
+test.afterAll(async () => { await context?.close(); server?.closeAllConnections(); server?.close(); if (folder) await rm(folder, { recursive: true, force: true }); });
 
 async function inject(tabId: number) {
   await worker.evaluate(async id => { await chrome.scripting.executeScript({ target: { tabId: id }, files: ['content.js'] }); }, tabId);
@@ -535,7 +539,7 @@ test('on-page tutorial teaches actual selection and Space pause/resume and Escap
   await expect(page.locator('.page-tour-title')).toHaveText('Tutorial · 2/5');
   await expect(page.locator('.speed')).toHaveClass(/tour-target/);
   await page.getByRole('spinbutton', { name: 'Words per minute' }).fill('200');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect(page.locator('.page-tour-title')).toHaveText('Tutorial · 3/5');
   for (const [key, step, status] of [['Space', '4', 'playing'], ['Space', '5', 'paused']] as const) {
     await page.keyboard.press(key);
@@ -822,8 +826,11 @@ test('a reader who has scrolled starts from the paragraph in view, not back at t
   const ring = (await page.locator('.pointer-ring').boundingBox())!;
   expect(Math.abs(ring.y + ring.height / 2 - p9.y)).toBeLessThan(4);
   expect(await page.evaluate(() => scrollY)).toBe(before);
-  await command(tabId, { type: 'stop' });
-  expect((await command(tabId, { type: 'snapshot' })).word).toBe('A');
+  // An end picked nearby keeps that place.
+  const index = (await command(tabId, { type: 'snapshot' })).index;
+  await command(tabId, { type: 'pick-end' });
+  const p10 = await point(page, '#p10', 'conversation'); await page.mouse.click(p10.x, p10.y);
+  expect(await command(tabId, { type: 'snapshot' })).toMatchObject({ index, start: index });
   await page.close();
 });
 test('a title below the fold is scrolled to, and Space during that scroll still plays', async () => {
@@ -842,6 +849,7 @@ test('a title below the fold is scrolled to, and Space during that scroll still 
 test('reduced motion shows the word and the label without a drawn line', async () => {
   const { page } = await open(page => page.emulateMedia({ reducedMotion: 'reduce' }));
   await expect(page.locator('.pointer-label')).toBeVisible(); await expect(page.locator('.pointer-ring')).toBeVisible();
+  await expect(page.locator('.pointer-line')).toBeHidden();
   expect(await page.locator('.pointer').evaluate(el => el.getAnimations({ subtree: true }).filter(a => (a.effect as KeyframeEffect).target instanceof SVGElement).length)).toBe(0);
   await page.close();
 });
@@ -949,4 +957,119 @@ test('a page that is already dark is left alone, and one that turns dark is not 
   await page.evaluate(() => { document.body.style.background = '#111'; });
   await expect(page.locator('html')).not.toHaveAttribute('data-wordglide-dark');
   await page.close();
+});
+
+// Regressions from the 0.8.0 review.
+const html = (body: string, css = '') => (page: Page) => page.evaluate(({ body, css }) => { document.head.querySelector('style')!.textContent = css; document.body.innerHTML = body; }, { body, css });
+const status = async (tabId: number) => (await command(tabId, { type: 'snapshot' })).status;
+test('a page whose body has its own overflow still scrolls while reading', async () => {
+  const { page, tabId } = await open(html(`<main><h1>Tall body</h1>${`<p>${filler}</p>`.repeat(30)}</main>`, 'html,body{height:100%;margin:0}body{overflow-x:hidden}p{font-size:22px}'));
+  await command(tabId, { type: 'pick-start' });
+  await page.evaluate(() => document.querySelectorAll('p')[3].scrollIntoView({ block: 'end', behavior: 'instant' })); await page.waitForTimeout(100);
+  const p = await page.locator('p').nth(3).boundingBox(); await page.mouse.click(p!.x + 20, p!.y + p!.height - 14);
+  const before = await page.evaluate(() => scrollY);
+  await command(tabId, { type: 'settings', settings: { wpm: 1000, natural: false } }); await command(tabId, { type: 'play' });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 100);
+  expect(await status(tabId)).toBe('playing');
+  await page.close();
+});
+test('text the browser never draws is passed over', async () => {
+  const { page, tabId } = await open(html(`<article><h1>Media</h1><p>One two</p><video>Your browser does not support video</video><div id="shadow">Never slotted words</div><p>${filler}</p></article>`));
+  await command(tabId, { type: 'dispose' });
+  await page.evaluate(() => { document.querySelector('#shadow')!.attachShadow({ mode: 'open' }).innerHTML = '<b></b>'; }); await inject(tabId);
+  await command(tabId, { type: 'settings', settings: { wpm: 1000, natural: false } }); await command(tabId, { type: 'play' });
+  await expect.poll(async () => (await command(tabId, { type: 'snapshot' })).index).toBeGreaterThan(9);
+  expect(await status(tabId)).toBe('playing');
+  await page.close();
+});
+test('edits to the last line keep the place, and text that arrives later is read too', async () => {
+  const { page, tabId } = await open(html(`<article><h1>Live</h1><p>${filler}</p><p id="time">Updated 5 minutes ago</p></article>`));
+  for (let i = 0; i < 4; i++) await command(tabId, { type: 'step', delta: 1 });
+  await page.evaluate(() => { document.querySelector('#time')!.textContent = 'Updated 6 minutes ago'; }); await page.waitForTimeout(400);
+  expect(await command(tabId, { type: 'snapshot' })).toMatchObject({ index: 4, status: 'paused' });
+  await page.evaluate(text => { document.querySelector('article')!.insertAdjacentHTML('beforeend', `<p>${text}</p>`); }, filler); await page.waitForTimeout(400);
+  const state = await command(tabId, { type: 'snapshot' });
+  expect(state.index).toBe(4); expect(state.end).toBe(state.count - 1); expect(state.count).toBeGreaterThan(180);
+  await page.close();
+});
+test('a heading hidden from sight is not the start word', async () => {
+  for (const css of ['position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)', 'position:absolute;left:-9999px']) {
+    const { page, tabId } = await open(html(`<main><h1 style="${css}">Secret title</h1><p>${filler}</p><p>${filler}</p></main>`));
+    expect((await command(tabId, { type: 'snapshot' })).word).toBe('The');
+    await page.close();
+  }
+});
+test('opening below the text starts at its end, not back at the top', async () => {
+  const { page } = await open(async page => { await html(`<main><h1>Top</h1>${`<p>${filler}</p>`.repeat(8)}</main><footer style="height:1800px">Footer</footer>`)(page); await page.evaluate(() => scrollTo(0, 99999)); });
+  await expect(page.locator('.pointer')).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(200);
+  await page.close();
+});
+test('expanding the panel after it stepped aside keeps it on screen', async () => {
+  const { page, tabId } = await open(html(`<main style="margin-left:900px"><h1 style="margin-top:500px">Right side</h1><p>${filler}</p></main>`));
+  await expect(page.locator('.shell')).toHaveClass(/collapsed/);
+  await page.getByRole('button', { name: 'Expand reading controls' }).click();
+  const box = (await page.locator('.shell').boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1280); expect(box.y + box.height).toBeLessThanOrEqual(800);
+  await command(tabId, { type: 'dispose' }); await page.close();
+});
+test('Space presses a keyboard-focused control, and plays after a mouse click', async () => {
+  const { page, tabId } = await open();
+  await page.locator('[data-mode="highlight"]').click();
+  await page.locator('[data-highlight="orange"]').click();
+  await page.keyboard.press('Tab'); await page.keyboard.press('Space');
+  expect((await command(tabId, { type: 'snapshot' })).settings.highlightColor).toBe('purple'); expect(await status(tabId)).not.toBe('playing');
+  await page.getByRole('checkbox', { name: 'Dark page' }).click(); await page.keyboard.press('Space');
+  expect(await command(tabId, { type: 'snapshot' })).toMatchObject({ status: 'playing', settings: { darkPage: true } });
+  await page.close();
+});
+test('page scripts cannot press the controls', async () => {
+  const { page, tabId } = await open(); const before = context.pages().length;
+  await page.evaluate(() => { const root = document.querySelector('[data-wordglide]')!.shadowRoot!; for (const el of root.querySelectorAll<HTMLElement>('.tour-example,[data-setting="darkPage"],.close')) el.click(); });
+  await page.waitForTimeout(200);
+  expect(context.pages().length).toBe(before);
+  expect((await command(tabId, { type: 'snapshot' })).settings.darkPage).toBe(false);
+  await page.close();
+});
+test('a setting saved in one tab survives a change in another', async () => {
+  const a = await open(); const page = await context.newPage(); await page.goto(base + '/?b');
+  const b = await worker.evaluate(async () => (await chrome.tabs.query({})).find(t => t.url?.endsWith('/?b'))!.id!); await inject(b);
+  const stored = () => worker.evaluate(async () => (await chrome.storage.local.get('settings')).settings);
+  await command(b, { type: 'settings', settings: { highlightColor: 'pink' } });
+  await expect.poll(stored).toMatchObject({ highlightColor: 'pink' });
+  await command(a.tabId, { type: 'settings', settings: { wpm: 320 } });
+  await expect.poll(stored).toMatchObject({ highlightColor: 'pink', wpm: 320 });
+  await page.close(); await a.page.close();
+});
+test('dark page settles, and follows a page theme however it is switched', async () => {
+  const { page, tabId } = await open(html(`<h1>Themes</h1><p>${filler}</p><p>${filler}</p>`, 'html{background:#fff;color:#111;transition:background-color .3s}html[data-bs-theme=dark]{background:#111;color:#eee}body.dim{background:#111;color:#eee;transition:background-color .5s}'));
+  await page.getByRole('checkbox', { name: 'Dark page' }).click();
+  const dark = page.locator('html[data-wordglide-dark]'); await expect(dark).toHaveCount(1); await page.waitForTimeout(500);
+  expect(await page.evaluate(() => new Promise<number>(done => { let n = 0; new MutationObserver(r => { n += r.length; }).observe(document.documentElement, { attributes: true, childList: true, subtree: true }); setTimeout(() => done(n), 1000); }))).toBe(0);
+  await page.evaluate(() => document.documentElement.setAttribute('data-bs-theme', 'dark')); await expect(dark).toHaveCount(0);
+  await page.evaluate(() => document.documentElement.removeAttribute('data-bs-theme')); await expect(dark).toHaveCount(1);
+  await page.evaluate(() => document.body.classList.add('dim')); await expect(dark).toHaveCount(0);
+  await command(tabId, { type: 'dispose' }); await page.close();
+});
+test('a dark gradient counts as dark, and see-through embeds stay readable', async () => {
+  const gradient = await open(html(`<h1>Night</h1><p>${filler}</p>`, 'body{background:linear-gradient(#111,#222);color:#eee}'));
+  await expect(gradient.page.getByRole('checkbox', { name: 'Dark page (already dark)' })).toBeDisabled(); await gradient.page.close();
+  const { page } = await open(html(`<h1>Embed</h1><p>${filler}</p><iframe style="position:absolute;left:700px;top:10px;width:200px;height:100px;border:0" srcdoc="Comments"></iframe>`, 'p{width:400px}'));
+  await page.getByRole('checkbox', { name: 'Dark page' }).click();
+  expect(Math.min(...await pixel(page, 850, 80))).toBeGreaterThan(200);
+  await page.close();
+});
+async function realPopup(page: Page) {
+  await page.bringToFront();
+  await worker.evaluate(() => (chrome.action as unknown as { openPopup(): Promise<void> }).openPopup());
+}
+const popups = () => worker.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['POPUP' as chrome.runtime.ContextType] })).length);
+test('the popup stays open to explain a page without text, and does not wait for a slow page', async () => {
+  const empty = await context.newPage(); await empty.goto(base + '/empty'); await empty.evaluate(() => { document.body.innerHTML = ''; });
+  await realPopup(empty); await expect(empty.locator('[data-wordglide]')).toBeAttached(); await empty.waitForTimeout(500);
+  expect(await popups()).toBe(1); await empty.close();
+  const slow = await context.newPage(); await slow.goto(base + '/slow', { waitUntil: 'commit' }); await expect(slow.locator('h1')).toBeVisible();
+  await realPopup(slow);
+  await expect(slow.locator('.pointer')).toBeVisible({ timeout: 4500 }); await expect.poll(popups).toBe(0);
+  await slow.close();
 });

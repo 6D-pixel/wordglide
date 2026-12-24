@@ -40,7 +40,7 @@ Click **?** in the controls, then **Use this page**, for a top-centered on-page 
 - New lines get a **120 ms settling pause** before reading continues, without a diagonal sweep. This adds a little time beyond the base WPM.
 - **Pause** saves your place. **Stop** returns to the selected start. **×** removes the guide and ends the session.
 
-With a reading session active, **Space** plays/pauses, **Escape** pauses or cancels selection, and **Alt+Left / Alt+Right** steps through words. Inputs and editable fields retain their normal typing behavior.
+With a reading session active, **Space** plays/pauses (when a WordGlide button has keyboard focus, it presses that button), **Escape** pauses or cancels selection, and **Alt+Left / Alt+Right** steps through words. Inputs and editable fields retain their normal typing behavior.
 
 Auto-scroll accelerates and decelerates gently over 450–1,800ms depending on distance. System reduced-motion preferences still use immediate repositioning. The guide pauses when you interact with or manually scroll the page, switch tabs, or open a modal/fullscreen surface. Resume explicitly. If a page edit removes your selected text, select your passage again.
 
@@ -119,10 +119,10 @@ Then, at the [developer dashboard](https://chrome.google.com/webstore/devconsole
    Promo tiles: the small (440×280) and marquee (1400×560) tiles in `store/promo/` from `npm run promo`.
 3. Single purpose: a reading guide that moves a marker through the words of the page you are on, at a pace you set.
 4. Permission justifications — `activeTab` and `scripting`: the guide is injected into the current tab only when you click the toolbar button (`chrome.scripting.executeScript` in `background.ts`). There are no `content_scripts` and no host permissions. `storage`: your settings stay in the browser.
-5. Data usage: nothing is collected. The only outbound request in the codebase is `chrome.tabs.create` opening the walkthrough article, on an explicit button press.
+5. Data usage: nothing is collected or sent to the developer. The network requests are the PDF you asked to open, from its own address, and the example article, on an explicit button press. The privacy policy URL is [PRIVACY.md](PRIVACY.md) on GitHub.
 
 When the listing is live, the marketing site has two `<span class="btn--store is-pending">` blocks in `public/wordglide.html` (in the [rsvp-reader](https://github.com/6D-pixel/rsvp-reader) repo) that become `<a href>`. Its test fails if only one of them is changed.
 
 ## Privacy
 
-The extension runs locally on pages where you activate it. It requests temporary access to the current tab, script injection, and local preference storage. It stores speed, guide mode, cursor and highlight appearance, the dark page switch, pause/scroll preferences, and toolbar position. An opt-in example tutorial temporarily stores its tab ID in browser-session storage. It does not send article text to a server, record reading history, or use analytics. Opening the external example blog makes a normal browser request to Substack.
+See [PRIVACY.md](PRIVACY.md). The extension runs locally on pages where you activate it. It requests temporary access to the current tab, script injection, and local preference storage. It stores speed, guide mode, cursor and highlight appearance, the dark page switch, pause/scroll preferences, and toolbar position. An opt-in example tutorial temporarily stores its tab ID in browser-session storage. It does not send article text to a server, record reading history, or use analytics. Opening the external example blog makes a normal browser request to Substack.

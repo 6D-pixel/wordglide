@@ -42,7 +42,15 @@ void (async () => {
   if (await chrome.tabs.getCurrent()) { showControls(); return; }
   // Opening WordGlide is the request to read: the page selects its own text and points at
   // the first word. Close at once, so the next Space reaches the page and not this popup.
-  try { if (await activate()) window.close(); }
+  try {
+    if (await activate()) {
+      const reply: Reply = await chrome.tabs.sendMessage(tabId!, { channel: 'wordglide', command: { type: 'snapshot' } });
+      if (!reply.ok) throw new Error(reply.error);
+      update(reply.snapshot);
+      // With no text found, stay open: the message and the Area button are here.
+      if (reply.snapshot.count) window.close();
+    }
+  }
   catch (e) { error.textContent = e instanceof Error ? e.message : String(e); }
   showControls();
 })();

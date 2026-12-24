@@ -21,6 +21,9 @@ const picker = document.querySelector<HTMLInputElement>('#file')!;
 
 let current: { loading: PDFDocumentLoadingTask; pages: PDFPageProxy[]; sizes: PdfPage[]; canvases: HTMLCanvasElement[]; tasks: (RenderTask | undefined)[]; drawn: number[]; visible: Set<number>; observer: IntersectionObserver } | undefined;
 let scale = 1;
+// Each open replaces the one before it, even one still loading.
+let opening = 0;
+let pending: PDFDocumentLoadingTask | undefined;
 
 function say(message: string, kind: 'info' | 'error' = 'info') {
   status.hidden = !message; status.textContent = message; status.dataset.kind = kind;
@@ -45,6 +48,7 @@ async function sourceBytes(): Promise<Uint8Array | undefined> {
 
 async function open(data: Uint8Array, name: string) {
   close();
+  const run = ++opening, stale = () => run !== opening;
   say('Opening the PDF…');
   const task = getDocument({
     data,
@@ -52,15 +56,22 @@ async function open(data: Uint8Array, name: string) {
     cMapUrl: chrome.runtime.getURL('pdfjs/cmaps/'), cMapPacked: true,
     wasmUrl: chrome.runtime.getURL('pdfjs/wasm/'), iccUrl: chrome.runtime.getURL('pdfjs/iccs/'),
   });
-  const doc = await task.promise;
+  pending = task;
+  const doc = await task.promise.catch(error => { if (!stale()) throw error; });
+  if (!doc || stale()) return;
   const info = (await doc.getMetadata().catch(() => undefined))?.info as { Title?: string } | undefined;
+  if (stale()) return;
   const title = info?.Title?.trim() || name;
   document.title = title; titleEl.textContent = title;
   const pages: PDFPageProxy[] = [], sizes: PdfPage[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     if (n % 10 === 0) say(`Reading page ${n} of ${doc.numPages}…`);
-    const page = await doc.getPage(n), viewport = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
+    // A newer open destroys this document, which rejects whatever it was reading.
+    const page = await doc.getPage(n).catch(error => { if (!stale()) throw error; });
+    if (!page || stale()) return;
+    const viewport = page.getViewport({ scale: 1 });
+    const content = await page.getTextContent().catch(error => { if (!stale()) throw error; });
+    if (!content || stale()) return;
     const items: PdfItem[] = [];
     for (const item of content.items) {
       if (!('str' in item) || !item.str) continue;
@@ -72,6 +83,7 @@ async function open(data: Uint8Array, name: string) {
     }
     pages.push(page); sizes.push({ width: viewport.width, height: viewport.height, items });
   }
+  pending = undefined;
   layout(task, pages, sizes);
   if (looksScanned(sizes)) { say('This PDF has no text to follow. It looks scanned: its pages are pictures of text.', 'error'); return; }
   say('');
@@ -81,6 +93,7 @@ async function open(data: Uint8Array, name: string) {
 
 function close() {
   document.dispatchEvent(new Event('wordglide:dispose'));
+  void pending?.destroy(); pending = undefined;
   if (!current) return;
   current.observer.disconnect();
   for (const task of current.tasks) task?.cancel();
@@ -227,10 +240,12 @@ void (async () => {
   if (!source) { say('Choose a PDF to read with WordGlide.'); return; }
   titleEl.textContent = fileName(source);
   say('Loading the PDF…');
-  const data = await sourceBytes();
+  const large = params.has('large'), data = await sourceBytes();
+  if (opening) return; // A file was chosen meanwhile.
   if (!data) {
     say(source.startsWith('file:')
       ? 'Chrome doesn’t let extensions read files on your computer directly. Choose the file again to open it here.'
+      : large ? 'This PDF is too large to hand over from its tab. Download it, then choose the file here.'
       : 'WordGlide couldn’t load this PDF. Go back to the original and open WordGlide from there again, or choose the file.', 'error');
     return;
   }
